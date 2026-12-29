@@ -3,9 +3,7 @@
 
   <p class="excerpt">{{ post.lead_text }}</p>
 
-  {% if post.project_link != empty %}
-  <a href="{{ post.project_link }}" class="project-link"><button class="btn btn-default btn-lg"><i class="fa fa-{{post.button_icon}} fa-lg"></i>{{post.button_text}}</button></a>
-  {% endif %}
+  <button class="btn btn-default btn-lg" disabled>Placeholder</button>
 
   {% if post.tags != empty %}
   <div class="tags">
@@ -15,11 +13,4 @@
   </div>
   {% endif %}
 
-  <!-- {% if post.categories != empty %}
-  <div class="categories">
-    {% for category in post.categories %}
-      <span>{{ category }}</span>
-    {% endfor %}
-  </div>
-  {% endif %} -->
 </div>
