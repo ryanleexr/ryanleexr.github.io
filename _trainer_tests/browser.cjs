@@ -89,6 +89,42 @@ const { chromium } = require("playwright");
     });
     await p.locator("[data-example]").first().click();
     const base = p.url();
+    await p.goto(base + "?level=B4C&key=C&include=B4C%3APhrygian+dominant");
+    await p.evaluate(() => {
+      if (
+        !$("quality").options[1].textContent.includes(
+          "Phrygian dominant (Mixo ♭9 ♭13)",
+        )
+      )
+        throw Error("scale dropdown");
+      for (const [key, aliases] of Object.entries(scaleAliases)) {
+        for (const text of [key, ...aliases, scaleLabel(key)]) {
+          if (
+            !scaleAnswer("D♭ " + text, 1, [key]) ||
+            scaleAnswer("C " + text, 1, [key])
+          )
+            throw Error(text);
+        }
+      }
+      for (const name of [
+        "C Mixo b9 b13",
+        "C Mixolydian ♭9 ♭13",
+        "C Mixob9b13",
+        "C Phrygian dominant",
+      ]) {
+        start(true);
+        $("entry").value = name;
+        finish(false);
+        if (
+          !$("feedback").textContent.includes("Correct") ||
+          !$("feedback").textContent.includes("Mixo ♭9 ♭13")
+        )
+          throw Error(name);
+      }
+      if (scaleAnswer("C Mixo b9", 0, ["Phrygian dominant"]))
+        throw Error("missing b13");
+    });
+    await p.goto(base);
     await p.goto(
       base +
         "?level=A4J&tiers=extended&include=A4J%3Am9add13&chordMode=Rootless&anchor=Play+root+first",

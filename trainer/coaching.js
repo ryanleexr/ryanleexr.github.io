@@ -128,7 +128,8 @@ const scaleUses = {
     "Try [7#11] as a substitute dominant into [maj7@11] or a backdoor dominant into [maj7@2]",
   "Locrian ♮2": "Try [ø9] as ii in minor",
   Altered: "Try [7alt]. Compare [7b9b13] and [7#9#11] without a natural fifth",
-  "Dorian b2": "Try [13susb9]. Also called Phrygian ♮6",
+  "Dorian b2":
+    "Try [13susb9] and listen for the natural sixth against the flat second",
   "Lydian augmented": "Try [maj7#5#11]",
   "Mixolydian b6": "Try [9b13] with a perfect fifth",
   "Harmonic major": "Try [maj7] with b6 or the minor subdominant [m@5]",

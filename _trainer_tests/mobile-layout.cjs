@@ -50,9 +50,26 @@ const base = process.argv[2] || "http://127.0.0.1:8743";
       )
         throw Error(label + " " + result);
     }
+    await p.goto(
+      base + "/trainer/?level=B4J&tiers=all&include=B4J%3ADorian+b2&key=Db",
+    );
+    await p.tap("#reveal");
+    await p.locator("#score").evaluate((e) => (e.scrollLeft = e.scrollWidth));
+    const gap = await p
+      .locator("#score")
+      .evaluate(
+        (e) =>
+          e.getBoundingClientRect().right -
+          [...e.querySelectorAll(".abcjs-bar")].at(-1).getBoundingClientRect()
+            .right,
+      );
+    assert(gap >= 0 && gap < 24, "Last barline inset: " + gap);
     for (const w of [320, 375, 430, 768, 844]) {
       await p.setViewportSize({ width: w, height: w === 844 ? 390 : 760 });
-      await p.goto(base + "/trainer/?level=B4J&pattern=Thirds&layout=1");
+      await p.goto(
+        base +
+          "/trainer/?level=B1&include=B1%3AChromatic&pattern=Thirds&layout=2",
+      );
       await check("start");
       await p.tap("#settings");
       await p.tap("#options summary");
@@ -86,7 +103,12 @@ const base = process.argv[2] || "http://127.0.0.1:8743";
         await p.tap("#play");
         await p.tap("#reveal");
         await check(id + " solution");
-        if (await p.locator("#scoreNav").isVisible()) await swipe("#score");
+        if (
+          await p
+            .locator("#score")
+            .evaluate((e) => e.scrollWidth - e.clientWidth > 60)
+        )
+          await swipe("#score");
         if (
           i === 0 &&
           (await p

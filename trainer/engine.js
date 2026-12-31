@@ -287,11 +287,24 @@ function exercise(c, opt) {
         mode,
       );
       if (tier > 0) addProgressionColors(c, hs, r, tier);
-      if (opt.voicing !== 0) leadVoices(hs, opt.octave || 0, opt.voicing === 2);
     }
+    const smooth = opt.voicing !== 0;
+    if (smooth && c.name !== "Prinner") {
+      leadVoices(
+        hs,
+        opt.octave || 0,
+        opt.voicing === 2 && c.task !== "implied",
+      );
+    }
+    // A natural fifth in the accompaniment would contradict the altered scale.
+    if (c.task === "scales")
+      hs.forEach((h, i) => {
+        if (c.scaleList[i] === "Altered")
+          h.ns = h.ns.filter((n) => mod(n - h.root) !== 7);
+      });
     const data =
       c.track === "Integrated"
-        ? integrated(c, hs, opt.beats)
+        ? integrated(c, hs, opt.beats, smooth, opt.octave || 0)
         : {
             events: hs.map((h) => ({
               ns: h.ns,
@@ -381,7 +394,36 @@ function exercise(c, opt) {
     spelling,
   };
 }
-function integrated(c, hs, beats) {
+// Compare inversions and directions of the same melodic material. Keep
+// the line above the accompaniment and connect neighboring phrases by step.
+function connectLine(pitches, floor, previous, center) {
+  let best,
+    score = Infinity;
+  for (const direction of [pitches, pitches.slice().reverse()]) {
+    for (let cut = 0; cut < direction.length; cut++) {
+      const order = direction.slice(cut).concat(direction.slice(0, cut));
+      for (let low = floor; low <= floor + 12; low++) {
+        const line = order.map((n) => low + mod(n - low));
+        const jump = previous == null ? 0 : Math.abs(previous - line[0]);
+        let cost = jump * jump * 3;
+        for (let i = 0; i < line.length; i++) {
+          cost +=
+            Math.abs(line[i] - center) * 0.8 +
+            Math.max(0, line[i] - center - 9) ** 2 * 2;
+          if (i) cost += (line[i] - line[i - 1]) ** 2;
+        }
+        if (cost < score) {
+          score = cost;
+          best = line;
+        }
+      }
+    }
+  }
+  return best;
+}
+function integrated(c, hs, beats, smooth, octave) {
+  let previous;
+  const shift = octave * 12;
   const events = [],
     extras = [],
     captions = [];
@@ -409,14 +451,24 @@ function integrated(c, hs, beats) {
         (j) =>
           top + scale[j % scale.length] + 12 * Math.floor(j / scale.length),
       );
-      extras.push(line.map(note).join(" "));
     } else if (c.task === "implied") {
       line = [arr[0], arr[2], arr[1], ...arr.slice(3), arr[1]].map(
         (n) => n + 12,
       );
       alone = true;
     } else if (c.task === "outer" || c.task === "exact") {
-      const melody = pick(arr.slice(1)) + 12;
+      let melody = pick(arr.slice(1)) + 12;
+      if (smooth) {
+        const topNote = arr.at(-1);
+        const candidates = unique(
+          arr.map((n) => topNote + 1 + mod(n - topNote - 1)),
+        );
+        const aim = previous ?? 72 + shift + pick([0, 2, 4]);
+        melody = candidates.sort(
+          (a, b) => Math.abs(a - aim) - Math.abs(b - aim),
+        )[0];
+        previous = melody;
+      }
       const voiced = sorted(unique([...arr, melody]));
       extras.push(
         (c.task === "outer" ? [voiced[0], voiced.at(-1)] : voiced)
@@ -426,6 +478,21 @@ function integrated(c, hs, beats) {
       line = [melody];
     } else if (!c.task)
       line = [arr[1], arr.at(-1), arr[2], arr[0]].map((n) => n + 12);
+    if (smooth && line.length > 1) {
+      if (!c.task || alone) {
+        // Derive arpeggios from the chord itself, not its newly inverted bass.
+        const tones = qualities[h.symbol].notes.map((x) => h.root + x);
+        line = alone
+          ? [...tones, tones[1]]
+          : [tones[1], tones.at(-1), tones[2], tones[0]];
+        if (!alone && tones.length === 3)
+          line = [tones[0], tones[1], tones[2], tones[1]];
+      }
+      const floor = alone ? 55 + shift : Math.max(arr.at(-1) + 1, 64 + shift);
+      line = connectLine(line, floor, previous, (alone ? 66 : 75) + shift);
+      previous = line.at(-1);
+    }
+    if (c.task === "overlay") extras.push(line.map(note).join(" "));
     if (!line.length)
       events.push({ ns: arr, beats, caption: h.label, spelling: h.spelling });
     line.forEach((n, j) =>

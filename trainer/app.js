@@ -2,6 +2,46 @@ const tiers = ["Core", "Extended", "Specialist"],
   tracks = ["Chords", "Scales", "Progressions", "Integrated"];
 const opts = (a) => a.map((x) => "<option>" + x + "</option>").join("");
 const select = (id, a) => '<select id="' + id + '">' + opts(a) + "</select>";
+function scaleLabel(name, full = false) {
+  const aliases = scaleAliases[name] || [];
+  return pretty(
+    name +
+      (aliases.length
+        ? " (" + (full ? aliases.join(", ") : aliases[0]) + ")"
+        : ""),
+  );
+}
+function scaleOptions(id, items) {
+  const el = $(id);
+  for (const option of el.options) {
+    const name = option.value;
+    if (!items[name]) continue;
+    option.value = name;
+    option.textContent = scaleLabel(name);
+  }
+}
+function scaleKey(name) {
+  return name
+    .toLowerCase()
+    .replaceAll("♭", "b")
+    .replaceAll("♯", "#")
+    .replaceAll("♮", "")
+    .replaceAll("natural ", "")
+    .replaceAll("mixolydian", "mixo")
+    .replace(/[\s(),–-]/g, "")
+    .replace(/scale$/, "");
+}
+function scaleAnswer(input, root, names) {
+  const value = input.trim().replaceAll("♭", "b").replaceAll("♯", "#");
+  if (!/^[A-G]/i.test(value)) return false;
+  const [tonic, text] = parseNote(value);
+  if (tonic !== mod(root)) return false;
+  return names.some((n) =>
+    [n, ...(scaleAliases[n] || []), scaleLabel(n), scaleLabel(n, true)].some(
+      (alias) => scaleKey(alias) === scaleKey(text),
+    ),
+  );
+}
 const defaults = ["A4J", "B4J", "C4J", "D4"];
 const sets = defaults.map(
   (id) => new Set(catalog.filter((c) => c.id === id && c.tier < 2)),
@@ -92,7 +132,7 @@ setting(
   ["None", "Play root first", "ii–V into root"],
   true,
 );
-setting("voicing", "Progression voicings", [
+setting("voicing", "Progression & Integrated voicings", [
   "As written",
   "Smooth voice leading",
   "Omit seventh-chord roots",
@@ -364,8 +404,11 @@ function start(retry = false) {
   const symbols = unique(enabled.filter((c) => c.symbol).map((c) => c.symbol));
   const f = $("fields");
   if (active.hs) {
-    if (active.c.track === "Progressions")
-      $("scope").textContent += " · " + $("voicing").value;
+    $("scope").textContent +=
+      " · " +
+      ($("voicing").selectedIndex === 2 && active.c.task === "implied"
+        ? "Smooth arpeggios"
+        : $("voicing").value);
     if (active.c.track === "Progressions")
       $("scope").textContent +=
         " · Extensions " + $("extensions").value.toLowerCase();
@@ -428,6 +471,8 @@ function start(retry = false) {
           "</div>",
       );
     }
+    if (active.c.task === "scales")
+      active.extras.forEach((_, i) => scaleOptions("extra" + i, scales));
     if (active.c.task === "implied")
       $("prompt").textContent = "Infer the arpeggiated changes";
     if ($("analysis").selectedIndex) segments();
@@ -453,6 +498,7 @@ function start(retry = false) {
           " (change in Advanced settings). Use the implied root for rootless chords. For layers, enter D over C7. For classical predominants, enter the key and type, e.g. C N6."
         : "Choose the tonal center and collection. For a side-slip, identify the home scale.") +
       "</small>";
+    if (!active.h) scaleOptions("quality", scales);
     if (active.h) {
       f.insertAdjacentHTML(
         "beforeend",
@@ -763,7 +809,9 @@ function finish(reveal) {
                 " → " +
                 pretty(chordNotation(h.label)) +
                 " · " +
-                pretty(note(h.root) + " " + h.color.scale) +
+                pretty(note(h.root)) +
+                " " +
+                scaleLabel(h.color.scale) +
                 " (" +
                 h.color.role +
                 ")</p>"
@@ -795,7 +843,9 @@ function finish(reveal) {
           chordNotation(a.hs[i].label) +
           " · " +
           (a.c.task === "scales"
-            ? x + " · " + scaleExplanation(x, a.hs[i].root, scales[x].context)
+            ? scaleLabel(x) +
+              " · " +
+              scaleExplanation(x, a.hs[i].root, scales[x].context)
             : x) +
           "</p>";
       });
@@ -953,7 +1003,9 @@ function finish(reveal) {
           '<button data-scale="' +
           name +
           '">▶ ' +
-          pretty(note(h.root) + " " + name) +
+          pretty(note(h.root)) +
+          " " +
+          scaleLabel(name) +
           "</button>";
     }
     info +=
@@ -980,7 +1032,7 @@ function finish(reveal) {
         unique(valid.map(chordNotation)).join(", ") +
         "</small>";
   } else {
-    const readings = [a.name, ...a.same].map((n) => note(a.root) + " " + n);
+    const roots = [a.root];
     if (
       !a.c.pattern &&
       !$("over").selectedIndex &&
@@ -991,9 +1043,15 @@ function finish(reveal) {
           n !== a.root &&
           pcs(a.ns.map((x) => x - n)) === pcs(a.ns.map((x) => x - a.root))
         )
-          readings.push(note(n) + " " + a.name);
+          roots.push(n);
     }
-    ok = matches($("entry").value, readings);
+    ok = roots.some((r) =>
+      scaleAnswer($("entry").value, r, [a.name, ...a.same]),
+    );
+    const aliases = scaleAliases[a.name] || [];
+    const otherNames = unique([...aliases.slice(1), ...a.same]).filter(
+      (n) => n !== aliases[0],
+    );
     info =
       "<p>" +
       scaleExplanation(a.name, a.root, a.tip) +
@@ -1008,8 +1066,8 @@ function finish(reveal) {
             "</button>",
         )
         .join("") +
-      (a.same.length
-        ? "<p>Same collection · " + a.same.join(", ") + "</p>"
+      (otherNames.length
+        ? "<p>Also called · " + otherNames.map(pretty).join(", ") + "</p>"
         : "") +
       '<button id="straight">Play scale</button>';
   }
@@ -1030,7 +1088,9 @@ function finish(reveal) {
     " · " +
     tiers[a.c.tier] +
     "</small><h2>" +
-    pretty(a.h ? chordNotation(a.answer) : a.answer) +
+    (a.kind === "Scale"
+      ? pretty(note(a.root)) + " " + scaleLabel(a.name)
+      : pretty(a.h ? chordNotation(a.answer) : a.answer)) +
     "</h2>";
   if (!reveal) {
     const p = document.createElement("p");

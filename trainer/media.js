@@ -238,6 +238,7 @@ function staff(events) {
     "\n[V:B] " +
     voice(true);
   // abcjs sets overflow:hidden on its target. Keep the viewport independent.
+  $("staffSheet").style.width = "";
   $("staffSheet").replaceChildren();
   ABCJS.renderAbc("staffSheet", abc, {
     add_classes: true,
@@ -246,6 +247,16 @@ function staff(events) {
     paddingbottom: 0,
     stretchlast: 1,
   });
+  // abcjs reserves the requested width even when it draws a shorter line.
+  // Clip only unused right padding, retaining accidentals and chord captions.
+  const svg = $("staffSheet").querySelector("svg");
+  if (svg) {
+    const bounds = svg.getBBox();
+    if (bounds.width > 0)
+      $("staffSheet").style.width =
+        Math.min(svg.clientWidth, Math.ceil(bounds.x + bounds.width + 12)) +
+        "px";
+  }
   $("score").scrollLeft = 0;
   updateStaffNavigation();
 }
