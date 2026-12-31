@@ -237,15 +237,45 @@ function staff(events) {
     voice(false) +
     "\n[V:B] " +
     voice(true);
-  $("score").innerHTML = "";
-  ABCJS.renderAbc("score", abc, {
+  // abcjs sets overflow:hidden on its target. Keep the viewport independent.
+  $("staffSheet").replaceChildren();
+  ABCJS.renderAbc("staffSheet", abc, {
     add_classes: true,
     staffwidth: Math.max(280, $("score").clientWidth - 35, events.length * 100),
     paddingtop: 0,
     paddingbottom: 0,
     stretchlast: 1,
   });
+  $("score").scrollLeft = 0;
+  updateStaffNavigation();
 }
+
+function updateStaffNavigation() {
+  const viewport = $("score");
+  const end = viewport.scrollWidth - viewport.clientWidth;
+  $("scoreNav").hidden = end <= 1;
+  $("staffPrev").disabled = viewport.scrollLeft < 1;
+  $("staffNext").disabled = viewport.scrollLeft >= end - 1;
+}
+for (const [id, direction] of [
+  ["staffPrev", -1],
+  ["staffNext", 1],
+]) {
+  $(id).onclick = () => {
+    const viewport = $("score");
+    viewport.scrollBy({
+      left: direction * viewport.clientWidth * 0.8,
+      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "instant"
+        : "smooth",
+    });
+  };
+}
+$("score").addEventListener("scroll", updateStaffNavigation, { passive: true });
+if (window.ResizeObserver)
+  new ResizeObserver(updateStaffNavigation).observe($("score"));
+else window.addEventListener("resize", updateStaffNavigation);
+
 function keyboard(h) {
   const low = 12 * Math.floor(h.ns[0] / 12),
     high = 12 * Math.ceil((h.ns.at(-1) + 1) / 12);

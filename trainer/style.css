@@ -469,3 +469,113 @@ dialog select {
     justify-content: flex-start;
   }
 }
+#score,
+.piano {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+}
+#staffSheet {
+  width: max-content;
+}
+#scoreNav:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+}
+#scoreNav button {
+  min-width: 44px;
+  min-height: 44px;
+  font-size: 18px;
+  padding: 4px;
+}
+#feedback {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 620px) {
+  input,
+  select,
+  #tempo {
+    font-size: 16px;
+  }
+  button,
+  select,
+  .chips button,
+  .builder button {
+    min-height: 42px;
+  }
+  #fields .row:has(#entry) {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .row > #entry,
+  .row > #quality {
+    flex-basis: auto;
+    width: 100%;
+  }
+  .answers select {
+    width: 100%;
+  }
+  #player label,
+  #counter {
+    flex: none;
+    white-space: nowrap;
+  }
+  #scope {
+    overflow-wrap: anywhere;
+  }
+  #controls label,
+  #advanced label {
+    gap: 6px;
+  }
+  dialog {
+    max-height: 88dvh;
+    overflow-y: auto;
+  }
+  .apply {
+    bottom: -16px;
+  }
+  #library label {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    min-height: 36px;
+  }
+  #library input {
+    flex: none;
+  }
+  .actions {
+    flex-wrap: wrap;
+  }
+  #detail button:not(.white, .black) {
+    max-width: calc(100% - 8px);
+    overflow-wrap: anywhere;
+  }
+}
+@media (max-width: 360px) {
+  nav {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .practice-buttons {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 100%;
+  }
+  .practice-buttons button {
+    padding: 6px;
+  }
+  .between:has(#scope) {
+    align-items: start;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .answers label {
+    width: 100%;
+  }
+}

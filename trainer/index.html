@@ -4,12 +4,12 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Perfect Pitch Trainer · Ryan Lee</title>
-    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="style.css?v=mobile-1" />
     <script defer src="abcjs-basic-min.js"></script>
     <script defer src="catalog.js?v=voicings-1"></script>
     <script defer src="changes.js"></script>
     <script defer src="engine.js?v=voicings-1"></script>
-    <script defer src="media.js?v=audio-recovery-1"></script>
+    <script defer src="media.js?v=mobile-1"></script>
     <script defer src="coaching.js"></script>
     <script defer src="app.js?v=voicings-1"></script>
   </head>
@@ -57,7 +57,26 @@
       </section>
       <section id="solution" hidden>
         <div id="feedback" role="status"></div>
-        <div id="score"></div>
+        <div id="score" role="region" aria-label="Solution staff" tabindex="0">
+          <div id="staffSheet"></div>
+        </div>
+        <div id="scoreNav" hidden>
+          <button
+            id="staffPrev"
+            aria-label="Scroll staff left"
+            aria-controls="score"
+          >
+            ←
+          </button>
+          <span>Scroll to see the full staff</span>
+          <button
+            id="staffNext"
+            aria-label="Scroll staff right"
+            aria-controls="score"
+          >
+            →
+          </button>
+        </div>
         <div id="detail"></div>
         <div class="actions">
           <button id="next" class="primary">Next exercise →</button
