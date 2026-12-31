@@ -2,10 +2,30 @@ const tiers = ["Core", "Extended", "Specialist"],
   tracks = ["Chords", "Scales", "Progressions", "Integrated"];
 const opts = (a) => a.map((x) => "<option>" + x + "</option>").join("");
 const select = (id, a) => '<select id="' + id + '">' + opts(a) + "</select>";
-const defaults = ["A4J", "B4J", "C5J", "D1"];
+const defaults = ["A4J", "B4J", "C4J", "D4"];
 const sets = defaults.map(
   (id) => new Set(catalog.filter((c) => c.id === id && c.tier < 2)),
 );
+// Visiting a tab is passive. Only an applied selection or a shared link
+// pins that track's exact concepts for this page session.
+const customized = new Set();
+let branch = "J";
+function applySelection(selection) {
+  sets[track] = selection;
+  customized.add(track);
+  const id = [...selection].at(-1).id;
+  const [, number, suffix] = id.match(/^.(\d+)([CJ]?)$/);
+  if (suffix) branch = suffix;
+  for (const [i, initial] of defaults.entries()) {
+    if (customized.has(i)) continue;
+    const prefix = initial[0];
+    const level =
+      prefix + (prefix === "D" ? number : Math.min(8, Number(number)));
+    const target = catalog.some((c) => c.id === level) ? level : level + branch;
+    const matches = catalog.filter((c) => c.id === target && c.tier < 2);
+    if (matches.length) sets[i] = new Set(matches);
+  }
+}
 let track = 0,
   active,
   round = 0,
@@ -35,6 +55,12 @@ setting("pattern", "Scale pattern", [
 setting("over", "Scale backing", ["None", "Chord"]);
 setting("rhythm", "Phrase rhythm", ["Straight", "Swing", "Varied"], true);
 setting("length", "Progression length", ["Any", 2, 3, 4, 5, 6, 7, 8]);
+setting("extensions", "Added extensions", [
+  "Off",
+  "Core",
+  "Extended",
+  "Specialist",
+]);
 setting("notation", "Chord entries", ["Absolute", "Roman numerals"]);
 setting("analysis", "Progression answer", [
   "Chords + center",
@@ -57,12 +83,18 @@ setting(
   ["None", "Play root first", "ii–V into root"],
   true,
 );
-setting(
-  "voicing",
-  "Progression voicings",
-  ["As written", "Smooth inversions", "Omit seventh-chord roots"],
-  true,
-);
+setting("voicing", "Progression voicings", [
+  "As written",
+  "Smooth voice leading",
+  "Omit seventh-chord roots",
+]);
+$("voicing").selectedIndex = 1;
+$("extensions")
+  .closest("label")
+  .insertAdjacentHTML(
+    "afterend",
+    "<small>Progressions only. Core adds mostly ninths. Extended includes 11ths and 13ths. Specialist adds altered colors. Written tensions and characteristic voicings stay intact.</small>",
+  );
 setting(
   "transcribe",
   "Isolated chords",
@@ -195,7 +227,11 @@ $("apply").onclick = () => {
     $("length").value = "Any";
     saved.length = "Any";
   }
-  sets[track] = draft;
+  if (
+    draft.size !== sets[track].size ||
+    [...draft].some((c) => !sets[track].has(c))
+  )
+    applySelection(draft);
   $("drawer").close();
   start();
 };
@@ -235,6 +271,7 @@ function start(retry = false) {
     );
     active = exercise(c, {
       voicing: $("voicing").selectedIndex,
+      extensions: $("extensions").selectedIndex,
       key: $("key").selectedIndex
         ? $("key").selectedIndex - 1
         : pick(names.map((_, i) => i)),
@@ -301,6 +338,10 @@ function start(retry = false) {
   const symbols = unique(enabled.filter((c) => c.symbol).map((c) => c.symbol));
   const f = $("fields");
   if (active.hs) {
+    if (active.c.track === "Progressions")
+      $("scope").textContent += " · " + $("voicing").value;
+    if (active.c.track === "Progressions" && $("extensions").selectedIndex)
+      $("scope").textContent += " · " + $("extensions").value + " extensions";
     f.innerHTML =
       '<small>Home or starting center</small><div class="row">' +
       select("center", ["Key…", ...names]) +
@@ -518,6 +559,7 @@ function normalize(s) {
     .replaceAll("♯", "#")
     .replaceAll("Δ", "maj")
     .replaceAll("°", "dim")
+    .replace(/(^| over )([A-G][#b]?)o(?=\d|maj|add|$|\/| over )/gi, "$1$2dim")
     .replace(/ø7?(?!\d)/g, "m7b5")
     .replace(/−|^([A-G][b#]?)-/g, "$1m")
     .replace(/([A-G][b#]?)M(?=\d|$)/g, "$1maj")
@@ -559,6 +601,7 @@ function finish(reveal) {
         .replaceAll("♭", "b")
         .replaceAll("♯", "#")
         .replaceAll("dim", "°")
+        .replace(/([iv])o(?=\d|maj|add|$|\/)/gi, "$1°")
         .replaceAll("Δ", "maj")
         .replace(/\s/g, "");
     const results = a.hs.map((h, i) => {
@@ -625,6 +668,27 @@ function finish(reveal) {
       (a.tip === families[a.c.tags[0][2]]
         ? ""
         : "<p>" + families[a.c.tags[0][2]] + "</p>");
+    if (a.hs.some((h) => h.color)) {
+      info +=
+        '<h3>Added extensions</h3><button id="originalHarmony">▶ Without added extensions</button>' +
+        a.hs
+          .map((h, i) =>
+            h.color
+              ? "<p>" +
+                (i + 1) +
+                " · " +
+                pretty(chordNotation(h.color.original)) +
+                " → " +
+                pretty(chordNotation(h.label)) +
+                " · " +
+                pretty(note(h.root) + " " + h.color.scale) +
+                " (" +
+                h.color.role +
+                ")</p>"
+              : "",
+          )
+          .join("");
+    }
     if (a.extras?.length) {
       info += "<h3>Additional answers</h3>";
       a.extras.forEach((x, i) => {
@@ -902,6 +966,20 @@ function finish(reveal) {
         (b.onclick = () =>
           play([{ ns: a.hs[b.dataset.event].ns, beats: 2 }], false)),
     );
+  if ($("originalHarmony"))
+    $("originalHarmony").onclick = () => {
+      const original = exercise(a.c, {
+        key: mod(a.root),
+        octave: Math.floor((a.root - 48) / 12),
+        beats: +saved.beats,
+        voicing: $("voicing").selectedIndex,
+        extensions: 0,
+      });
+      play(
+        original.events.map((e, i) => ({ ...e, beats: a.events[i].beats })),
+        false,
+      );
+    };
   if ($("compare"))
     $("compare").onclick = () =>
       play(
@@ -1008,10 +1086,18 @@ function loadPracticeLink() {
         !exclude.has(key)
       );
     });
-    if (selected.length) sets[track] = new Set(selected);
+    if (selected.length)
+      applySelection(
+        new Set(
+          selected.sort((a, b) => levels.indexOf(a.id) - levels.indexOf(b.id)),
+        ),
+      );
   }
   for (const el of controls) {
-    const value = p.get(el.id);
+    const value =
+      el.id === "voicing" && p.get(el.id) === "Smooth inversions"
+        ? "Smooth voice leading"
+        : p.get(el.id);
     if (value === null) continue;
     const options = Array.from(el.options);
     const match =

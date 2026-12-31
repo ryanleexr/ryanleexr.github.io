@@ -252,24 +252,9 @@ function exercise(c, opt) {
         [0, 7, 16],
       ];
       hs.forEach((h, i) => (h.ns = parts[i].map((n) => r + n)));
-    } else if (opt.voicing && c.track === "Progressions") {
-      let previous = 60;
-      for (const h of hs) {
-        if (h.label.includes("/") || h.symbol.endsWith("+6")) continue;
-        let ns = h.ns.slice();
-        if (opt.voicing === 2 && ns.length >= 4) ns.shift();
-        const choices = [];
-        for (let i = 0; i < ns.length; i++) {
-          for (const delta of [-12, 0, 12])
-            choices.push(ns.map((n) => n + delta));
-          ns.push(ns.shift() + 12);
-          ns = sorted(ns);
-        }
-        const cost = (notes) =>
-          Math.abs(notes.at(-1) - previous) + (notes[0] < 40 ? 30 : 0);
-        h.ns = choices.sort((a, b) => cost(a) - cost(b))[0];
-        previous = h.ns.at(-1);
-      }
+    } else if (c.track === "Progressions") {
+      if (opt.extensions) addProgressionColors(c, hs, r, opt.extensions);
+      if (opt.voicing !== 0) leadVoices(hs, opt.octave || 0, opt.voicing === 2);
     }
     const data =
       c.track === "Integrated"
@@ -731,4 +716,230 @@ function comparisonFor(h) {
     );
   });
   return { ...plain, ns: sorted(notes) };
+}
+
+// Each row gives a local scale and increasingly colorful realizations.
+// Existing tensions must survive and every new pitch must belong to the scale.
+function progressionPalette(c, hs, i, home) {
+  const h = hs[i],
+    next = hs[i + 1],
+    degree = mod(h.root - home);
+  const motion = next ? mod(h.root - next.root) : null;
+  const minorTarget = next && /^m(?!aj)/.test(next.symbol);
+  const jazz = ["C4J", "C5J", "C7", "C8"].includes(c.id);
+  const s = h.symbol;
+  if (/\/[A-G]/.test(h.label) || /\+6|dim|quartal|#5/.test(s)) return;
+  if (s === "m7b5" && c.name === "Applied half-diminished")
+    return ["Locrian", "applied leading tone", "ø7b9", "ø7add11", "ø7add11"];
+  if (s === "m7b5")
+    return ["Locrian ♮2", "minor predominant", "ø9", "ø11", "ø11"];
+  if (s === "mMaj7")
+    return ["Melodic minor", "minor tonic", "mMaj9", "mMaj11", "mMaj13"];
+  if (s === "m6")
+    return ["Melodic minor", "minor sixth", "m6/9", "m6/9", "m6/9"];
+  if (s === "6") return ["Ionian", "major sixth", "6/9", "6/9", "6/9"];
+  if (s === "7sus4")
+    return ["Mixolydian", "suspended dominant", "9sus4", "13sus4", "13sus4"];
+  if (/^m(?!aj)/.test(s)) {
+    if (c.name === "Phrygian pedal")
+      return ["Phrygian", "modal tonic", "m7", "m7b9", "m7b9"];
+    if (c.name === "Dorian vamp" || (c.name === "Dorian IV" && degree === 0))
+      return ["Dorian", "modal tonic", "m9", "m11", "m13"];
+    if (c.name === "Relative minor cadence" && degree === 2)
+      return ["Aeolian", "minor iv", "m9", "m11", "m11b13"];
+    if (c.name === "Parallel minor" && degree === 0)
+      return ["Aeolian", "minor center", "m9", "m11", "m11b13"];
+    if (!c.minor && degree === 9 && next?.symbol === "m7")
+      return ["Aeolian", "diatonic vi", "m9", "m11", "m11b13"];
+    if (
+      (motion === 7 && /^(7|9|13)/.test(next.symbol)) ||
+      (motion === 1 && /^7/.test(next.symbol))
+    )
+      return ["Dorian", "local ii", "m9", "m11", "m13"];
+    if (!c.minor && degree === 4 && c.name !== "Relative minor cadence")
+      return ["Phrygian", "diatonic iii", "m7", "m7", "m7"];
+    if (
+      (c.minor && degree === 0) ||
+      (degree === 9 && !c.minor) ||
+      (minorTarget && motion === 7)
+    )
+      return ["Aeolian", "minor center", "m9", "m11", "m11b13"];
+    if (degree === 5 && !c.minor)
+      return ["Dorian", "minor subdominant", "m9", "m11", "m13"];
+    return ["Dorian", "minor harmony", "m9", "m11", "m11"];
+  }
+  if (
+    s === "maj" &&
+    degree === 7 &&
+    !next &&
+    ["Pivot to dominant", "Monte"].includes(c.name)
+  )
+    return ["Ionian", "local tonic", "maj9", "maj13", "maj13"];
+  if (c.name === "Dorian IV" && degree === 5)
+    return ["Mixolydian", "Dorian IV", "9", "13", "13"];
+  if (c.name === "Deceptive applied dominant" && degree === 4)
+    return ["Phrygian dominant", "V of vi", "7b9", "7b9b13", "7b9b13"];
+  if (/^(7|9|13)/.test(s) || (s === "maj" && degree === 7 && motion === 7)) {
+    if (motion === 1 || (motion === 10 && !minorTarget && jazz))
+      return [
+        "Lydian dominant",
+        motion === 1 ? "substitute dominant" : "backdoor dominant",
+        "9",
+        "9#11",
+        "13#11",
+      ];
+    if (s.includes("b9") || (motion === 7 && minorTarget))
+      return [
+        "Phrygian dominant",
+        "minor-key dominant",
+        "7b9",
+        "7b9b13",
+        "7b9b13",
+      ];
+
+    return ["Mixolydian", "dominant", "9", "13", "13"];
+  }
+  if (!/^(maj|maj7|maj9)$/.test(s)) return;
+  if (c.name === "Mixolydian vamp" && degree === 10)
+    return ["Lydian", "modal bVII", "maj9", "maj9#11", "maj13#11"];
+  if (c.name === "Borrowed bVII" && degree === 10)
+    return ["Mixolydian", "borrowed bVII", "9", "13", "13"];
+  if (c.name === "Borrowed bVI" && degree === 8)
+    return ["Lydian", "borrowed bVI", "maj9", "maj9#11", "maj13#11"];
+  if (c.name === "Mixolydian vamp" && degree === 0)
+    return ["Mixolydian", "modal tonic", "9", "13", "13"];
+  if (
+    (c.name === "Lydian pedal" && degree === 0) ||
+    (!c.minor && degree === 5) ||
+    (c.minor && degree === 8)
+  )
+    return ["Lydian", "raised fourth", "maj9", "maj9#11", "maj13#11"];
+  if ((c.minor && degree === 10) || (!c.minor && degree === 7))
+    return ["Mixolydian", "dominant region", "9", "13", "13"];
+  return ["Ionian", "major harmony", "maj9", "maj13", "maj13"];
+}
+function addProgressionColors(c, hs, home, tier) {
+  if (
+    /Static upper triad|Applied German sixth|Hexatonic cycle|Suspension chain|line cliché|lament bass|cadential six-four|passing six-four|pedal six-four|arpeggiated six-four|chromatic bass|Phrygian half|Neapolitan|sixth pivot/i.test(
+      c.name,
+    ) ||
+    c.chords.some((x) => x.endsWith("+6"))
+  )
+    return;
+  const source = hs.slice();
+  source.forEach((h, i) => {
+    const row = progressionPalette(c, source, i, home);
+    if (!row) return;
+    let [scale, role, ...options] = row;
+    const next = source[i + 1];
+    if (
+      tier === 3 &&
+      h.symbol === "7" &&
+      next &&
+      mod(h.root - next.root) === 7 &&
+      ["C4J", "C5J", "C7", "C8"].includes(c.id) &&
+      Math.random() < 0.6
+    ) {
+      scale = "Half-whole diminished";
+      role = "diminished dominant";
+      options = ["13b9#11"];
+    }
+    const fits = options.slice(0, tier).filter((symbol) => {
+      const ns = qualities[symbol]?.notes.map(mod);
+      return (
+        ns &&
+        symbol !== h.symbol &&
+        qualities[h.symbol].notes.every((n) => ns.includes(mod(n))) &&
+        ns.every((n) => scales[scale].notes.includes(n))
+      );
+    });
+    if (!fits.length) return;
+    const symbol = Math.random() < 0.75 ? fits.at(-1) : pick(fits);
+    hs[i] = {
+      ...chord(symbol, h.root),
+      color: { scale, role, original: h.label },
+    };
+  });
+}
+
+// Optimize the phrase jointly. Keep bass pitch classes (including written
+// inversions) independent from the upper voices. Only transpose by octaves.
+function voicingCandidates(h, shift, omitRoot) {
+  const original = h.ns;
+  if (h.symbol.endsWith("+6") || h.symbol === "quartal") return [original];
+  const bassless = omitRoot && original.length >= 4 && !/\/[A-G]/.test(h.label);
+  const upper = unique(original.slice(1).map(mod)).sort((a, b) => a - b);
+  if (original.length === 3 && !bassless) upper.push(mod(original[0]));
+  const choices = [];
+  for (let low = 48 + shift; low <= 68 + shift; low++) {
+    if (!upper.includes(mod(low))) continue;
+    const top = sorted(upper.map((n) => low + mod(n - low)));
+    if (bassless) {
+      choices.push(top);
+      continue;
+    }
+    for (
+      let bass = 36 + shift + mod(original[0]);
+      bass <= 54 + shift;
+      bass += 12
+    ) {
+      if (low - bass >= 3 && low - bass <= 21) choices.push([bass, ...top]);
+    }
+  }
+  return choices.length ? choices : [original];
+}
+function movement(a, b) {
+  let cost = Math.abs(a[0] - b[0]) * 0.7 + Math.abs(a.at(-1) - b.at(-1)) * 1.4;
+  const nearest = (x, ys) => Math.min(...ys.map((y) => Math.abs(x - y)));
+  for (const [left, right] of [
+    [a, b],
+    [b, a],
+  ]) {
+    for (const n of left.slice(1)) {
+      const d = nearest(n, right.slice(1));
+      cost += d + 0.25 * d * d;
+      if (d && right.slice(1).some((x) => mod(x) === mod(n))) cost += 2;
+    }
+  }
+  if (a.length === b.length)
+    for (let i = 1; i < a.length; i++) cost += Math.abs(a[i] - b[i]);
+  return cost;
+}
+function leadVoices(hs, octave, rootless) {
+  const shift = octave * 12;
+  let paths = [{ cost: 0, notes: [] }];
+  for (const h of hs) {
+    paths = voicingCandidates(h, shift, rootless).map((ns) => {
+      const register =
+        Math.abs(ns.at(-1) - 67 - shift) * 0.4 +
+        Math.abs(ns[0] - 44 - shift) * 0.2;
+      let best;
+      for (const path of paths) {
+        const previous = path.notes.at(-1);
+        let cost = path.cost + register;
+        if (previous) {
+          cost += movement(previous, ns);
+          const before = hs[path.notes.length - 1];
+          if (
+            /^(7|9|13)/.test(before.symbol) &&
+            mod(before.root - h.root) === 7
+          ) {
+            for (const n of previous.slice(1)) {
+              if (mod(n - before.root) === 4 && ns.includes(n + 1)) cost -= 5;
+              if (
+                mod(n - before.root) === 10 &&
+                (ns.includes(n - 1) || ns.includes(n - 2))
+              )
+                cost -= 5;
+            }
+          }
+        }
+        if (!best || cost < best.cost)
+          best = { cost, notes: [...path.notes, ns] };
+      }
+      return best;
+    });
+  }
+  const best = paths.reduce((a, b) => (a.cost <= b.cost ? a : b));
+  hs.forEach((h, i) => (h.ns = best.notes[i]));
 }

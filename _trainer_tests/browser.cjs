@@ -89,6 +89,96 @@ const { chromium } = require("playwright");
     });
     await p.locator("[data-example]").first().click();
     const base = p.url();
+    async function visit(i, id) {
+      await p.locator("nav button").nth(i).click();
+      const actual = await p.evaluate(() => active.c.id);
+      if (actual !== id) throw Error("Expected " + id + " but saw " + actual);
+    }
+    async function choose(from, to) {
+      await p.click("#practice");
+      for (const id of [from, to])
+        await p.locator('summary input[data-level="' + id + '"]').click();
+      await p.click("#apply");
+    }
+    await p.goto(base);
+    await visit(2, "C4J");
+    await choose("C4J", "C7");
+    await visit(3, "D7");
+    await choose("D7", "D8");
+    await visit(0, "A8");
+    await visit(2, "C7");
+    await visit(1, "B8");
+    await visit(3, "D8");
+    await p.goto(base + "?level=A4C");
+    await visit(1, "B4C");
+    await visit(3, "D4");
+    await choose("D4", "D9");
+    await visit(0, "A4C");
+    await visit(2, "C8");
+    await p.evaluate(() => {
+      for (const q of Object.keys(qualities).filter((s) =>
+        s.startsWith("dim"),
+      )) {
+        if (!matches("Ab" + q.replace("dim", "o"), ["Ab" + q])) throw Error(q);
+      }
+    });
+    await p.goto(
+      base +
+        "?level=C5J&tiers=specialist&include=C5J%3ADescending+diminished&key=F%23",
+    );
+    await p.evaluate(() => {
+      if (
+        !matches("Ao7", ["Adim7"]) ||
+        !matches("F#o7", ["F#dim7"]) ||
+        matches("Ao7", ["Am7b5"])
+      )
+        throw Error("diminished shorthand");
+      const [, , third, last] = active.events;
+      if (!last.ns.slice(1).every((n, i) => Math.abs(n - third.ns[i + 1]) <= 2))
+        throw Error("upper voice jump");
+      if (!$("scope").textContent.includes("Smooth voice leading"))
+        throw Error("mode indicator");
+      $("center").value = "F#";
+      ["Bbm7", "Ao7", "Abm7", "Db7"].forEach((s, i) => ($("h" + i).value = s));
+      finish(false);
+      if (!$("feedback").textContent.includes("Correct"))
+        throw Error("diminished progression");
+    });
+    await p.goto(base + "?level=C5J&extensions=Extended&key=C");
+    await p.evaluate(() => {
+      if (
+        saved.voicing !== "Smooth voice leading" ||
+        saved.extensions !== "Extended"
+      )
+        throw Error("progression settings");
+      const c = catalog.find((c) => c.name === "Backdoor" && c.id === "C5J");
+      sets[track] = new Set([c]);
+      start();
+      if (active.hs[1].color.scale !== "Lydian dominant")
+        throw Error("backdoor");
+    });
+    await p.click("#reveal");
+    await p.click("#originalHarmony");
+    await p.click("#settings");
+    await p.selectOption("#voicing", "As written");
+    await p.selectOption("#extensions", "Specialist");
+    await p.click("#save");
+    const link = await p.evaluate(() => practiceLink());
+    await p.goto(link);
+    await p.evaluate(() => {
+      if (
+        saved.voicing !== "As written" ||
+        saved.extensions !== "Specialist" ||
+        active.c.name !== "Backdoor"
+      )
+        throw Error("progression link");
+      $("center").value = "C";
+      active.hs.forEach((h, i) => ($("h" + i).value = h.label));
+      finish(false);
+      if (!$("feedback").textContent.includes("Correct"))
+        throw Error("extended answer");
+    });
+    await p.goto(base);
     await p.goto(base + "?level=A5J&tiers=core&bpm=80&key=F%23&spread=Close");
     const custom = await p.evaluate(() => {
       if (
