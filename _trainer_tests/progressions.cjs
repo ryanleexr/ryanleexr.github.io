@@ -15,7 +15,7 @@ function test() {
   }
   for (const c of progressions)
     for (let key = 0; key < 12; key++) {
-      const opts = { key, octave: 0, beats: 2 };
+      const opts = { key, octave: 0, beats: 2, extensions: "As written" };
       const raw = exercise(c, { ...opts, voicing: 0 }).hs;
       const led = exercise(c, opts).hs;
       plain += cost(raw);
@@ -24,13 +24,28 @@ function test() {
         led.map((h) => h.label),
         raw.map((h) => h.label),
       );
-      for (const extensions of [0, 1, 2, 3]) {
-        const hs = extensions ? exercise(c, { ...opts, extensions }).hs : led;
+      for (const extensions of [
+        "Off",
+        "As written",
+        "Core",
+        "Extended",
+        "Specialist",
+      ]) {
+        const hs = exercise(c, { ...opts, extensions }).hs;
         for (const [i, h] of hs.entries()) {
           const before = raw[i];
           const msg = c.name + " " + h.label;
           assert.equal(mod(h.ns[0]), mod(before.ns[0]), msg);
           assert.deepEqual(h.ns, sorted(unique(h.ns)), msg);
+          if (extensions === "Off") {
+            assert(!/[9]|11|13/.test(h.symbol), msg);
+            assert(
+              h.ns.every((n) => before.ns.some((x) => mod(x - n) === 0)),
+              msg,
+            );
+            assert(!h.color, msg);
+            continue;
+          }
           assert(
             before.ns.every((n) => h.ns.some((x) => mod(x - n) === 0)),
             msg,
@@ -39,7 +54,7 @@ function test() {
             assert.equal(pcs(h.ns), pcs(before.ns), msg);
             continue;
           }
-          assert(extensions > 0);
+          assert(extensions !== "As written");
           added++;
           assert.equal(
             pcs(h.ns),
@@ -66,14 +81,15 @@ function test() {
   ]) {
     const c = progressions.find((c) => c.name === name);
     assert.equal(
-      exercise(c, { key: 0, octave: 0, extensions: 2 }).hs[i].color.scale,
+      exercise(c, { key: 0, octave: 0, extensions: "Extended" }).hs[i].color
+        .scale,
       expected,
       name,
     );
   }
   console.log(
     progressions.length,
-    "progressions × 12 keys × 4 extension settings;",
+    "progressions × 12 keys × 5 extension settings;",
     added,
     "added chords",
   );

@@ -55,13 +55,14 @@ setting("pattern", "Scale pattern", [
 setting("over", "Scale backing", ["None", "Chord"]);
 setting("rhythm", "Phrase rhythm", ["Straight", "Swing", "Varied"], true);
 setting("length", "Progression length", ["Any", 2, 3, 4, 5, 6, 7, 8]);
-setting("extensions", "Added extensions", [
+setting("extensions", "Progression extensions", [
   "Off",
+  "As written",
   "Core",
   "Extended",
   "Specialist",
 ]);
-setting("notation", "Chord entries", ["Absolute", "Roman numerals"]);
+setting("reference", "Roman I for isolated chords", names, true);
 setting("analysis", "Progression answer", [
   "Chords + center",
   "Include segments",
@@ -93,7 +94,7 @@ $("extensions")
   .closest("label")
   .insertAdjacentHTML(
     "afterend",
-    "<small>Progressions only. Core adds mostly ninths. Extended includes 11ths and 13ths. Specialist adds altered colors. Written tensions and characteristic voicings stay intact.</small>",
+    "<small>Off removes 9ths, 11ths and 13ths, including alterations. As written keeps the original chords. Core, Extended and Specialist add progressively richer tensions.</small>",
   );
 setting(
   "transcribe",
@@ -271,7 +272,7 @@ function start(retry = false) {
     );
     active = exercise(c, {
       voicing: $("voicing").selectedIndex,
-      extensions: $("extensions").selectedIndex,
+      extensions: $("extensions").value,
       key: $("key").selectedIndex
         ? $("key").selectedIndex - 1
         : pick(names.map((_, i) => i)),
@@ -340,8 +341,9 @@ function start(retry = false) {
   if (active.hs) {
     if (active.c.track === "Progressions")
       $("scope").textContent += " · " + $("voicing").value;
-    if (active.c.track === "Progressions" && $("extensions").selectedIndex)
-      $("scope").textContent += " · " + $("extensions").value + " extensions";
+    if (active.c.track === "Progressions")
+      $("scope").textContent +=
+        " · Extensions " + $("extensions").value.toLowerCase();
     f.innerHTML =
       '<small>Home or starting center</small><div class="row">' +
       select("center", ["Key…", ...names]) +
@@ -352,19 +354,14 @@ function start(retry = false) {
           (h, i) =>
             "<label>Chord " +
             (i + 1) +
-            '<input autocomplete="off" placeholder="e.g. Dm7" id="h' +
+            '<input autocomplete="off" placeholder="e.g. Dm7 or ii7" id="h' +
             i +
             '"></label>',
         )
         .join("") +
       '</div><small>Include slash bass notes. For augmented sixths use It+6, Fr+6, Ger+6 or Swiss+6.</small><div id="segments"></div>';
-    if ($("notation").selectedIndex) {
-      f.querySelectorAll(".answers input").forEach(
-        (e) => (e.placeholder = "e.g. ii7"),
-      );
-      f.querySelectorAll("small")[1].textContent =
-        "Use major-reference numerals, lowercase for minor, and / for bass degree, e.g. bIII, ii7, I/V. Applied dominants such as V7/ii also work.";
-    }
+    f.querySelectorAll("small")[1].textContent =
+      "Mix chord symbols and Roman numerals freely. Use the starting center and major-scale degrees, e.g. Dm7 or ii7 in C. Include slash bass notes (C/E or I/III). Applied labels such as V7/ii also work.";
     if (active.comparison)
       f.insertAdjacentHTML(
         "afterbegin",
@@ -415,7 +412,7 @@ function start(retry = false) {
       names.map((n) => "<button>" + pretty(n) + "</button>").join("") +
       '</div><div class="row"><input id="entry" autocomplete="off" aria-label="Answer" placeholder="' +
       (active.h
-        ? "Chord symbol, e.g. Db13#11"
+        ? "e.g. " + note($("reference").selectedIndex + 2) + "m7 or ii7"
         : "Tonic and scale, e.g. C Dorian") +
       '">' +
       select("quality", [
@@ -426,7 +423,9 @@ function start(retry = false) {
       ]) +
       "</div><small>" +
       (active.h
-        ? "Use the implied root for rootless chords. For layers, enter D over C7. For classical predominants, enter the key and type, e.g. C N6."
+        ? "Roman I = " +
+          $("reference").value +
+          " (change in Advanced settings). Use the implied root for rootless chords. For layers, enter D over C7. For classical predominants, enter the key and type, e.g. C N6."
         : "Choose the tonal center and collection. For a side-slip, identify the home scale.") +
       "</small>";
     if (active.h) {
@@ -586,6 +585,69 @@ function normalize(s) {
 function matches(s, choices) {
   return choices.some((x) => normalize(x) === normalize(s));
 }
+// Accept either spelling in each chord field. Keep Roman case meaningful
+// until the degree has been translated to an absolute root and quality.
+function romanNorm(value) {
+  return chordNotation(
+    value
+      .trim()
+      .replaceAll("♭", "b")
+      .replaceAll("♯", "#")
+      .replaceAll("dim", "°")
+      .replace(/([iv])o(?=\d|maj|add|$|\/)/gi, "$1°")
+      .replaceAll("Δ", "maj")
+      .replace(/\s/g, ""),
+  );
+}
+function romanRoot(text, home) {
+  const parts = text.match(
+    /^([b#]*)(VII|VI|IV|V|III|II|I|vii|vi|iv|v|iii|ii|i)(?![ivIV])(.*)$/,
+  );
+  if (!parts) return null;
+  const [, acc, degree, rest] = parts;
+  const offset =
+    degrees.indexOf(degree.toUpperCase()) +
+    [...acc].reduce((n, a) => n + (a === "#" ? 1 : -1), 0);
+  return {
+    root: note(home + offset),
+    offset,
+    minor: degree === degree.toLowerCase(),
+    rest,
+  };
+}
+function romanChord(text, home) {
+  const [head, ...layers] = text
+    .trim()
+    .replaceAll("♭", "b")
+    .replaceAll("♯", "#")
+    .split(/\s+over\s+/i);
+  if (layers.length)
+    return [head, ...layers]
+      .map((x) => romanChord(x, home) || x)
+      .join(" over ");
+  const [body, target] = head.replace(/\s/g, "").split(/\/(?=[b#]*[iIvV])/);
+  const bass = target && romanRoot(target, home);
+  if (target && (!bass || bass.rest)) return null;
+  const substitute = body.startsWith("subV");
+  const parsed = romanRoot(substitute ? body.slice(3) : body, home);
+  if (!parsed) return null;
+  let { root, minor, rest } = parsed;
+  if (substitute) root = note(home + 1 + (bass?.offset || 0));
+  else if (bass && /^V(7|9|11|13)/.test(body))
+    root = note(home + bass.offset + 7);
+  else if (bass && /^vii(°|o|dim)/.test(body))
+    root = note(home + bass.offset + 11);
+  else if (bass) rest += "/" + bass.root;
+  if (minor && !/^(?:dim|o|°|ø|m(?!aj)|−|-)/.test(rest)) rest = "m" + rest;
+  return root + rest;
+}
+function chordAnswer(input, absolute, home, roman = []) {
+  if (!input.trim()) return false;
+  if (matches(input, absolute)) return true;
+  if (roman.some((s) => s && romanNorm(s) === romanNorm(input))) return true;
+  const converted = romanChord(input, home);
+  return !!converted && matches(converted, absolute);
+}
 function finish(reveal) {
   if (answered) return;
   const a = active;
@@ -595,26 +657,14 @@ function finish(reveal) {
     const center = $("center").value + " " + $("mode").value === a.answer;
     const funcs = functional(a.hs, a.root);
     const numerals = a.hs.map((h) => numeral(h, a.root));
-    const romanNorm = (s) =>
-      chordNotation(s.replaceAll("♯", "#"))
-        .trim()
-        .replaceAll("♭", "b")
-        .replaceAll("♯", "#")
-        .replaceAll("dim", "°")
-        .replace(/([iv])o(?=\d|maj|add|$|\/)/gi, "$1°")
-        .replaceAll("Δ", "maj")
-        .replace(/\s/g, "");
-    const results = a.hs.map((h, i) => {
-      const v = $("h" + i).value;
-      if ($("notation").selectedIndex)
-        return [numerals[i], funcs[i]]
-          .filter(Boolean)
-          .some((n) => romanNorm(n) === romanNorm(v));
-      return matches(v, [
-        h.label,
-        h.symbol.endsWith("+6") ? h.symbol : h.label,
-      ]);
-    });
+    const results = a.hs.map((h, i) =>
+      chordAnswer(
+        $("h" + i).value,
+        [h.label, ...(h.symbol.endsWith("+6") ? [h.symbol] : [])],
+        a.root,
+        [numerals[i], funcs[i]],
+      ),
+    );
     const complete =
       a.c.tags.every((t) => tags.some((x) => String(x) === String(t))) &&
       tags.length === a.c.tags.length;
@@ -807,7 +857,7 @@ function finish(reveal) {
     }
     if (h.style === "guides")
       valid.push(note(h.root) + "7", note(h.root + 6) + "7");
-    ok = matches($("entry").value, valid);
+    ok = chordAnswer($("entry").value, valid, $("reference").selectedIndex);
     if ($("pitches")) {
       const values = $("pitches")
         .value.trim()
@@ -973,7 +1023,7 @@ function finish(reveal) {
         octave: Math.floor((a.root - 48) / 12),
         beats: +saved.beats,
         voicing: $("voicing").selectedIndex,
-        extensions: 0,
+        extensions: "As written",
       });
       play(
         original.events.map((e, i) => ({ ...e, beats: a.events[i].beats })),

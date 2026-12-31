@@ -89,6 +89,31 @@ const { chromium } = require("playwright");
     });
     await p.locator("[data-example]").first().click();
     const base = p.url();
+    for (const mode of ["Off", "As written"]) {
+      await p.goto(
+        base +
+          "?level=C4J&tiers=all&include=C4J%3AMajor+sixth+target&key=C&extensions=" +
+          encodeURIComponent(mode),
+      );
+      await p.evaluate((mode) => {
+        const off = mode === "Off";
+        const expected = off ? ["Dm7", "G7", "C6"] : ["Dm9", "G13", "C6"];
+        if (active.events.map((e) => e.caption).join() !== expected.join())
+          throw Error("chart " + mode);
+        if (active.events[0].ns.length !== (off ? 4 : 5))
+          throw Error("playback " + mode);
+        if (!$("h0").placeholder.includes("ii7")) throw Error("example");
+        $("center").value = "C";
+        const answers = off ? ["ii7", "G7", "I6"] : ["Dm9", "V13", "C6"];
+        answers.forEach((s, i) => ($("h" + i).value = s));
+        finish(false);
+        if (
+          !$("feedback").textContent.includes("Correct") ||
+          !$("score").querySelector("svg")
+        )
+          throw Error("grading " + mode);
+      }, mode);
+    }
     async function visit(i, id) {
       await p.locator("nav button").nth(i).click();
       const actual = await p.evaluate(() => active.c.id);
@@ -330,10 +355,19 @@ const { chromium } = require("playwright");
           .find((b) => b.textContent === pretty(x))
           .click();
       assert($("entry").value === "C7b9#11", "builder");
-      $("notation").selectedIndex = 1;
+      assert(!document.getElementById("notation"), "no notation switch");
+      assert(chordAnswer("ii7", ["Fm7"], 3), "relative minor seventh");
+      assert(!chordAnswer("II7", ["Fm7"], 3), "Roman case");
+      assert(chordAnswer("iiø7", ["Dm7b5"], 0), "half diminished");
+      assert(chordAnswer("viio7", ["Bdim7"], 0), "diminished");
+      assert(chordAnswer("I/III", ["C/E"], 0), "slash bass");
+      assert(chordAnswer("bII7", ["Db7"], 0), "flat second");
+      assert(chordAnswer("V7/ii", ["A7"], 0), "applied dominant");
+      load("maj9", "A4J");
+      check("Imaj9");
       load("Substitute dominant", "C5J");
       $("center").value = "C";
-      ["ii7", "subV7/I", "Imaj7"].forEach((x, i) => ($("h" + i).value = x));
+      ["ii7", "subV7/I", "Cmaj7"].forEach((x, i) => ($("h" + i).value = x));
       tags = active.c.tags;
       finish(false);
       assert($("feedback").textContent.includes("Correct"), "numerals");

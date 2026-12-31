@@ -224,6 +224,27 @@ function lineFor(ns, pattern, root) {
       return line;
   }
 }
+// Strip only upper extensions. Preserve chord quality, sixths, suspensions,
+// altered fifths, and the bass of slash chords. Leave the source chart intact.
+function basicProgressionToken(token) {
+  if (qualities[token]) return token;
+  const [, root, quality, bass] = token.match(
+    /^([A-G][b#]?)(.*?)(\/[A-G][b#]?)?$/,
+  );
+  const basic = {
+    "6/9": "6",
+    "m6/9": "m6",
+    "7b9": "7",
+    "7#9b13": "7",
+    9: "7",
+    13: "7",
+    "13#11": "7",
+    "13sus4": "7sus4",
+    m9: "m7",
+    maj9: "maj7",
+  };
+  return root + (basic[quality] ?? quality) + (bass || "");
+}
 function exercise(c, opt) {
   const r = 48 + opt.key + opt.octave * 12;
   if (c.symbol) {
@@ -243,7 +264,11 @@ function exercise(c, opt) {
     };
   }
   if (c.chords) {
-    const hs = c.chords.map((x) => realize(x, r));
+    const mode = opt.extensions ?? "Off";
+    const simplify = c.track === "Progressions" && mode === "Off";
+    const hs = c.chords.map((x) =>
+      realize(simplify ? basicProgressionToken(x) : x, r),
+    );
     if (c.name === "Prinner") {
       const parts = [
         [5, 12, 21],
@@ -253,7 +278,10 @@ function exercise(c, opt) {
       ];
       hs.forEach((h, i) => (h.ns = parts[i].map((n) => r + n)));
     } else if (c.track === "Progressions") {
-      if (opt.extensions) addProgressionColors(c, hs, r, opt.extensions);
+      const tier = ["As written", "Core", "Extended", "Specialist"].indexOf(
+        mode,
+      );
+      if (tier > 0) addProgressionColors(c, hs, r, tier);
       if (opt.voicing !== 0) leadVoices(hs, opt.octave || 0, opt.voicing === 2);
     }
     const data =
