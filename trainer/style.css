@@ -442,3 +442,12 @@ dialog select {
 #score svg {
   min-width: 280px;
 }
+#detail .example {
+  padding: 4px 9px;
+  background: var(--pale);
+  font-size: inherit;
+}
+#detail .example:hover,
+#detail .example:focus-visible {
+  background: var(--lime);
+}

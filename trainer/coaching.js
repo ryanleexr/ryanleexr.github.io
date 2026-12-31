@@ -85,3 +85,123 @@ function coaching(a) {
     );
   return "";
 }
+
+// Brackets mark playable examples. A suffix after @ moves the root by semitones.
+const scaleUses = {
+  Major: "Try [maj7] or [6] as the tonic",
+  "Natural minor": "Try [m] or [m7] with the flat sixth in the melody",
+  "Harmonic minor":
+    "Try [mMaj7] with a flat sixth or hear [7b9@7] resolve to [m]",
+  "Melodic minor": "Try [mMaj7] or [m6/9] as a minor tonic",
+  "Classical melodic minor":
+    "Over [m], raise the sixth and seventh ascending and lower them descending",
+  "Whole tone": "Try [9#5] or [7#5] with a raised fourth",
+  Ionian: "Over tonic [maj7], resolve the fourth to the third",
+  Dorian:
+    "Try [m7] as ii or [m13] in a modal vamp. Listen for the natural sixth",
+  Mixolydian: "Try [7] as V, [13] on a vamp, or [7sus4] to sustain the fourth",
+  Lydian: "Try [maj7#11], especially on IV",
+  Phrygian: "Try a [m7] vamp or [7susb9]. Emphasize the flat second",
+  Aeolian: "Try [m7] as vi or [m7b13] as a minor tonic",
+  Locrian: "Try [m7b5] with a flat ninth",
+  "Major pentatonic": "Try [6] or [7]",
+  "Minor pentatonic": "Try [m7] or a blues [7]",
+  "Major blues": "Over [maj] or [7], slide from the minor to the major third",
+  "Minor blues": "Over [m7] or [7], connect 4 and 5 through b5",
+  "Dominant pentatonic": "Try [9]",
+  "Minor sixth pentatonic": "Try [m6] in a Dorian setting",
+  "Suspended pentatonic": "Try [9sus4]",
+  "Major seven pentatonic": "Try [maj9]",
+  "Lydian pentatonic": "Try [maj9#11]",
+  "Minor pentatonic b5": "Try [m7b5]",
+  "Minor pentatonic maj7": "Try [mMaj7]",
+  "Dominant pentatonic b9": "Try [7b9]",
+  Hirajoshi: "Try [m] with a flat sixth in the melody",
+  Insen: "Try [7susb9]",
+  "Phrygian dominant": "Resolve [7b9b13] to [m@5]",
+  "Locrian ♮6": "Try [m7b5] with b9 and 13",
+  "Ionian #5": "Try [maj7#5]",
+  "Dorian #4": "Try [m7#11]",
+  "Lydian #2": "Try [maj7#11] with a sharp ninth",
+  "Super Locrian bb7": "Try [dim7] as a leading-tone chord",
+  "Lydian dominant":
+    "Try [7#11] as a substitute dominant into [maj7@11] or a backdoor dominant into [maj7@2]",
+  "Locrian ♮2": "Try [ø9] as ii in minor",
+  Altered: "Try [7alt]. Compare [7b9b13] and [7#9#11] without a natural fifth",
+  "Dorian b2": "Try [13susb9]. Also called Phrygian ♮6",
+  "Lydian augmented": "Try [maj7#5#11]",
+  "Mixolydian b6": "Try [9b13] with a perfect fifth",
+  "Harmonic major": "Try [maj7] with b6 or the minor subdominant [m@5]",
+  "Mixolydian b2": "Try [13b9] with a natural fourth in the line",
+  "Dorian b5": "Try [ø9] with a natural thirteenth",
+  "Lydian b3": "Try [mMaj7#11] or [mMaj9#11]",
+  "Phrygian b4": "Try [m] with a lowered fourth",
+  "Lydian augmented #2": "Try [maj7#5#11] with a sharp ninth",
+  "Locrian bb7": "Try [dim7]",
+  "Half-whole diminished": "Try [13b9#11]. Listen for the natural fifth",
+  "Whole-half diminished":
+    "Try [dim7] with whole-step approaches above its notes",
+  Augmented: "Try [maj7#5] or the two interlocking triads [aug] and [aug@3]",
+  "Inverse augmented":
+    "Compare the interlocking augmented triads [aug] and [aug@1]",
+  Tritone: "Try [7b9#11] or the two major triads [maj] and [maj@6]",
+  "Dominant bebop": "Over [7], pass through the major seventh between 1 and b7",
+  "Major sixth diminished": "Alternate [6] with [dim7@2]",
+  "Minor sixth diminished": "Alternate [m6] with [dim7@2]",
+  "Dorian bebop": "Try [m7] with a passing major third",
+  "Melodic minor bebop": "Try [m6] with a passing sharp fifth",
+  "Dominant sixth diminished": "Alternate [7] with [dim7@2]",
+  "Dominant b5 diminished": "Alternate [7b5] with [dim7@2]",
+  "Double harmonic major": "Try [maj] with b2 and b6",
+  "Hungarian minor": "Try [mMaj7] with #4 and b6",
+  "Hungarian major": "Try [13#9#11]",
+  "Neapolitan major": "Try [mMaj7] with b2",
+  "Neapolitan minor": "Try [mMaj7] with b2 and b6",
+  Persian: "Try [maj(b5)] with b2 and b6",
+  Prometheus: "Try [13#11] without the fifth",
+  "Combined blues": "Mix both thirds and the flat fifth over [7]",
+  Egyptian:
+    "Try [9sus4], the suspended sound of the second major pentatonic rotation",
+  "Man Gong": "Try [m] under the third major pentatonic rotation",
+  Ritusen: "Try [sus4] under the fourth major pentatonic rotation",
+  "Major pentatonic b6": "Try [maj] with a borrowed b6",
+  "Major pentatonic b3": "Try [m6/9]",
+  "Harmonic minor bebop": "Try [m] with both sevenths",
+  "Bebop blues": "Try [7] with chromatic third and fifth approaches",
+  "Major hexatonic": "Try [6] with the fourth in the melody",
+  "Minor hexatonic": "Try [m6/9] with the fourth in the melody",
+};
+function scaleExplanation(name, root, tip) {
+  const example = scaleUses[name];
+  if (!example) return pretty(tip);
+  const context = scales[name].context;
+  const suffix = context.match(/ · mode .*/)?.[0] || "";
+  const text = example + suffix + tip.slice(context.length);
+  return text
+    .split(/(\[[^\]]+\])/)
+    .map((chunk) => {
+      if (!chunk.startsWith("[")) return pretty(chunk);
+      const [symbol, shift = 0] = chunk.slice(1, -1).split("@");
+      const bass =
+        48 +
+        mod(root) +
+        (Number(shift) > 6 ? Number(shift) - 12 : Number(shift));
+      const examples = {
+        "7alt": [0, 4, 10, 13, 15, 18, 20],
+        "9#5": [0, 4, 8, 10, 14],
+        "mMaj7#11": [0, 3, 7, 11, 18],
+      };
+      let intervals = examples[symbol] ?? qualities[symbol].notes;
+      if (name === "Altered" || name === "Prometheus")
+        intervals = intervals.filter((n) => n !== 7);
+      const label = pretty(note(bass) + (symbol === "maj" ? "" : symbol));
+      return (
+        '<button class="example" data-example="' +
+        intervals.map((n) => bass + n).join(",") +
+        '">▶ ' +
+        label +
+        "</button>"
+      );
+    })
+    .join("");
+}

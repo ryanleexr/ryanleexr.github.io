@@ -3,7 +3,9 @@ const tiers = ["Core", "Extended", "Specialist"],
 const opts = (a) => a.map((x) => "<option>" + x + "</option>").join("");
 const select = (id, a) => '<select id="' + id + '">' + opts(a) + "</select>";
 const defaults = ["A4J", "B4J", "C5J", "D1"];
-const sets = defaults.map((id) => new Set(catalog.filter((c) => c.id === id)));
+const sets = defaults.map(
+  (id) => new Set(catalog.filter((c) => c.id === id && c.tier < 2)),
+);
 let track = 0,
   active,
   round = 0,
@@ -45,6 +47,7 @@ setting(
   true,
 );
 setting("spread", "Chord spacing", ["Close", "Open"], true);
+$("spread").value = "Open";
 setting("octave", "Register", [0, -1, 1], true);
 setting("attack", "Attack", ["Block", "Rolled"], true);
 setting("tuning", "Concert A (Hz)", [440, 442, 432, 415], true);
@@ -111,10 +114,16 @@ function refresh() {
         : (!el.dataset.level || el.dataset.level === c.id) &&
           (!el.dataset.tier || +el.dataset.tier === c.tier),
     );
-    el.checked = matching.every((c) => draft.has(c));
+    const levelToggle = el.dataset.index == null && el.dataset.tier == null;
+    const defaults = levelToggle
+      ? matching.filter((c) => c.tier < 2)
+      : matching;
+    el.checked = defaults.length > 0 && defaults.every((c) => draft.has(c));
     el.indeterminate = !el.checked && matching.some((c) => draft.has(c));
     el.onchange = () => {
-      matching.forEach((c) => (el.checked ? draft.add(c) : draft.delete(c)));
+      (el.checked ? defaults : matching).forEach((c) =>
+        el.checked ? draft.add(c) : draft.delete(c),
+      );
       refresh();
     };
   }
@@ -288,6 +297,8 @@ function start(retry = false) {
     Scale: "Name the scale",
     Progression: "Identify the changes",
   }[active.kind];
+  const enabled = pool(sets[tracks.indexOf(active.c.track)]);
+  const symbols = unique(enabled.filter((c) => c.symbol).map((c) => c.symbol));
   const f = $("fields");
   if (active.hs) {
     f.innerHTML =
@@ -341,7 +352,11 @@ function start(retry = false) {
                 (task === "scales"
                   ? select("extra" + i, [
                       "Scale…",
-                      ...Object.keys(scales).sort(),
+                      ...unique(
+                        enabled
+                          .filter((c) => c.task === "scales")
+                          .flatMap((c) => c.scaleList),
+                      ).sort(),
                     ])
                   : '<input id="extra' + i + '">') +
                 "</label>",
@@ -364,7 +379,7 @@ function start(retry = false) {
       '">' +
       select("quality", [
         "Choose " + (active.h ? "quality" : "scale") + "…",
-        ...(active.h ? Object.keys(qualities) : Object.keys(scales).sort()),
+        ...(active.h ? symbols : unique(enabled.flatMap(scaleChoices)).sort()),
       ]) +
       "</div><small>" +
       (active.h
@@ -376,61 +391,53 @@ function start(retry = false) {
         "beforeend",
         '<details><summary>Build a chord</summary><div class="builder" id="base"></div><div class="builder" id="alter"></div><small>Choose a root above. Add alterations in any order.</small></details>',
       );
-      let base = "maj",
-        alter = [];
-      const build = () => {
-        const symbol =
-          base +
-          ["b9", "#9", "#11", "b13"].filter((x) => alter.includes(x)).join("");
-        $("entry").value = rootChoice + (symbol === "maj" ? "" : symbol);
-        $("quality").value = symbol;
-      };
-      for (const [id, choices] of [
-        [
-          "base",
-          [
-            "maj",
-            "m",
-            "dim",
-            "aug",
-            "6",
-            "m6",
-            "maj7",
-            "m7",
-            "m7b5",
-            "dim7",
-            "7",
-            "9",
-            "13",
-            "maj9",
-            "m9",
-            "m11",
-            "7sus4",
-          ],
-        ],
-        ["alter", ["b9", "#9", "#11", "b13"]],
-      ]) {
-        for (const x of choices) {
+      const groups = new Map();
+      for (const symbol of symbols) {
+        const suffix = symbol.match(/(?:b9|#9|#11|b13)+$/)?.[0] || "";
+        const prefix = symbol.slice(0, symbol.length - suffix.length);
+        const base = qualities[prefix] ? prefix : symbol;
+        if (!groups.has(base)) groups.set(base, []);
+        groups
+          .get(base)
+          .push({
+            symbol,
+            tones: symbol.slice(base.length).match(/b9|#9|#11|b13/g) || [],
+          });
+      }
+      function renderChoices(base, selected = []) {
+        const variants = groups.get(base);
+        const matches = variants.filter((v) =>
+          selected.every((t) => v.tones.includes(t)),
+        );
+        const exact = matches.find((v) => v.tones.length === selected.length);
+        $("quality").selectedIndex = 0;
+        if (exact) $("quality").value = exact.symbol;
+        update();
+        $("alter").replaceChildren();
+        for (const tone of unique(matches.flatMap((v) => v.tones))) {
           const b = document.createElement("button");
-          b.textContent = pretty(x);
-          $(id).append(b);
-          b.onclick = () => {
-            if (id === "base") {
-              base = x;
-              alter = [];
-              f.querySelectorAll(".builder button").forEach((z) =>
-                z.classList.remove("active"),
-              );
-              b.classList.add("active");
-            } else {
-              b.classList.toggle("active");
-              alter = alter.includes(x)
-                ? alter.filter((y) => y !== x)
-                : [...alter, x];
-            }
-            build();
-          };
+          b.textContent = pretty(tone);
+          const on = selected.includes(tone);
+          b.classList.toggle("active", on);
+          b.onclick = () =>
+            renderChoices(
+              base,
+              on ? selected.filter((x) => x !== tone) : [...selected, tone],
+            );
+          $("alter").append(b);
         }
+      }
+      for (const [base, variants] of groups) {
+        const b = document.createElement("button");
+        b.textContent = pretty(
+          variants.length === 1 ? variants[0].symbol : base,
+        );
+        b.onclick = () => {
+          for (const other of $("base").children)
+            other.classList.toggle("active", other === b);
+          renderChoices(base, variants.length === 1 ? variants[0].tones : []);
+        };
+        $("base").append(b);
       }
       if ($("transcribe").selectedIndex)
         f.insertAdjacentHTML(
@@ -638,7 +645,9 @@ function finish(reveal) {
           '">' +
           a.hs[i].label +
           " · " +
-          (a.c.task === "scales" ? a.captions[i] : x) +
+          (a.c.task === "scales"
+            ? x + " · " + scaleExplanation(x, a.hs[i].root, scales[x].context)
+            : x) +
           "</p>";
       });
     }
@@ -763,6 +772,23 @@ function finish(reveal) {
         })
         .join("") +
       '<button id="withRoot">+ Root</button>';
+    if (h.context) {
+      info += "<p>" + pretty(h.context.description) + "</p>";
+      if (h.context.reference)
+        info +=
+          '<button id="compare">▶ ' +
+          pretty(h.context.label) +
+          " → " +
+          pretty(a.answer) +
+          "</button>";
+      for (const name of h.context.fits)
+        info +=
+          '<button data-scale="' +
+          name +
+          '">▶ ' +
+          pretty(note(h.root) + " " + name) +
+          "</button>";
+    }
     info += keyboard(h);
     for (const [rank, title] of [
       "Same pitches",
@@ -794,7 +820,7 @@ function finish(reveal) {
     ok = matches($("entry").value, readings);
     info =
       "<p>" +
-      pretty(a.tip) +
+      scaleExplanation(a.name, a.root, a.tip) +
       "</p><h3>Scale tones</h3>" +
       a.ns
         .map(
@@ -844,6 +870,16 @@ function finish(reveal) {
     $("feedback").append(p);
   }
   $("detail").innerHTML = info + coaching(a);
+  $("detail")
+    .querySelectorAll("[data-example]")
+    .forEach(
+      (b) =>
+        (b.onclick = () =>
+          play(
+            [{ ns: b.dataset.example.split(",").map(Number), beats: 2 }],
+            false,
+          )),
+    );
   staff(a.events);
   document
     .querySelectorAll("[data-note]")
@@ -857,6 +893,25 @@ function finish(reveal) {
       (b) =>
         (b.onclick = () =>
           play([{ ns: a.hs[b.dataset.event].ns, beats: 2 }], false)),
+    );
+  if ($("compare"))
+    $("compare").onclick = () =>
+      play(
+        [a.h.context.reference, a.h.ns].map((ns) => ({ ns, beats: 2 })),
+        false,
+      );
+  $("detail")
+    .querySelectorAll("[data-scale]")
+    .forEach(
+      (b) =>
+        (b.onclick = () =>
+          play(
+            [...scales[b.dataset.scale].notes, 12].map((n) => ({
+              ns: [a.h.root + n],
+              beats: 0.5,
+            })),
+            false,
+          )),
     );
   if ($("withRoot"))
     $("withRoot").onclick = () =>

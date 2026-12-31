@@ -10,11 +10,90 @@ const { chromium } = require("playwright");
         require("node:path").resolve(__dirname, "../trainer/index.html"),
       ).href,
     );
+    await p.evaluate(() => {
+      const initial = sets[0];
+      for (const [i, id, allowed] of [
+        [0, "A1", ["maj", "dim"]],
+        [1, "B2", ["Ionian", "Dorian"]],
+      ]) {
+        const previous = sets[i];
+        track = i;
+        sets[i] = new Set(
+          catalog.filter((c) => c.id === id && allowed.includes(c.name)),
+        );
+        start();
+        const shown = Array.from($("quality").options)
+          .slice(1)
+          .map((o) => o.value);
+        if (
+          shown.length !== allowed.length ||
+          shown.some((x) => !allowed.includes(x))
+        )
+          throw Error("Filtered choices " + shown);
+        if (!i && $("base").children.length !== 2)
+          throw Error("builder choices");
+        sets[i] = previous;
+      }
+      track = 0;
+      start();
+    });
+    await p.evaluate(() => {
+      if (
+        $("spread").value !== "Open" ||
+        sets.some((s) => [...s].some((c) => c.tier === 2))
+      )
+        throw Error("defaults");
+      $("practice").click();
+      document.querySelector('summary input[data-level="A1"]').click();
+      if ([...draft].some((c) => c.tier === 2))
+        throw Error("unexpected specialist");
+      document
+        .querySelector('strong input[data-level="A1"][data-tier="2"]')
+        .click();
+      if (![...draft].some((c) => c.tier === 2))
+        throw Error("specialist opt in");
+      $("drawer").close();
+      active = exercise(
+        catalog.find((c) => c.symbol === "mMaj9#11"),
+        { key: 2, octave: 0, inv: 0, spread: true, beats: 2 },
+      );
+      start(true);
+      finish(true);
+      if (
+        !$("detail").textContent.includes("A harmonic major") ||
+        !$("compare") ||
+        active.h.context.reference.length !== 4
+      )
+        throw Error("comparison");
+    });
+    await p.click("#compare");
+    await p.click("[data-scale]");
+    await p.evaluate(() => {
+      for (const name of Object.keys(scaleUses))
+        for (let key = 0; key < 12; key++) {
+          const text = scaleExplanation(name, key, scales[name].context);
+          if (!text.includes("data-example") || text.includes("NaN"))
+            throw Error(name);
+        }
+      active = exercise(
+        catalog.find((c) => c.id === "B4J" && c.name === "Lydian dominant"),
+        { key: 2, octave: 0, pattern: "Ascending" },
+      );
+      start(true);
+      finish(true);
+      const labels = [...document.querySelectorAll("[data-example]")].map(
+        (b) => b.textContent,
+      );
+      if (labels.join() !== "▶ D7♯11,▶ D♭maj7,▶ Emaj7")
+        throw Error(labels.join());
+    });
+    await p.locator("[data-example]").first().click();
     for (let i = 0; i < 4; i++) {
       await p.locator("nav button").nth(i).click();
       console.log(await p.textContent("#scope"));
       await p.click("#practice");
       await p.locator("#filter input").first().check();
+      await p.locator('#filter input[data-tier="2"]').check();
       await p.click("#apply");
       await p.click("#play");
       await p.click("#reveal");

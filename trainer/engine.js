@@ -6,7 +6,10 @@ const pcs = (a) => sorted(unique(a.map(mod))).join();
 const note = (n) => names[mod(n)];
 const pitch = (n) => note(n) + (Math.floor(n / 12) - 1);
 const pretty = (s) =>
-  s.replace(/#/g, "♯").replace(/([A-G0-9 )]|^)b(?=[^a-z]|$)/g, "$1♭");
+  s
+    .replace(/([A-G])b(?=maj|m|dim|aug|sus)/g, "$1♭")
+    .replace(/#/g, "♯")
+    .replace(/([A-G0-9 )]|^)b(?=[^a-z]|$)/g, "$1♭");
 function parseNote(s) {
   const m = s.match(/^([a-gA-G])([b#]?)/);
   if (!m) throw Error("Unknown pitch " + s);
@@ -225,6 +228,9 @@ function exercise(c, opt) {
   const r = 48 + opt.key + opt.octave * 12;
   if (c.symbol) {
     const h = chord(c.symbol, r, c.style, opt.inv, opt.spread);
+    h.context = chordContext(h);
+    if (h.context && !h.style)
+      h.tip = "Degrees " + qualities[h.symbol].ds.join(" · ") + ".";
     return {
       kind: "Chord",
       c,
@@ -285,28 +291,7 @@ function exercise(c, opt) {
       root: r,
     };
   }
-  let name = c.name;
-  if (c.pattern)
-    name =
-      c.id === "B8"
-        ? pick(
-            [
-              ["Ionian", "Lydian"],
-              ["Dorian", "Aeolian"],
-              ["Mixolydian", "Lydian dominant"],
-            ][c.tier],
-          )
-        : pick([
-            "Dorian",
-            "Lydian",
-            "Mixolydian",
-            "Lydian dominant",
-            "Altered",
-            "Locrian ♮2",
-            "Phrygian dominant",
-            "Melodic minor",
-            "Mixolydian b6",
-          ]);
+  const name = c.pattern ? pick(scaleChoices(c)) : c.name;
   const { notes, context } = scales[name],
     pattern = c.pattern || opt.pattern;
   const root = r + 12,
@@ -480,4 +465,177 @@ function functional(hs, base) {
     if (distance === 11 && h.symbol.startsWith("dim")) return "vii°7/" + to;
     return "";
   });
+}
+
+// Compare the actual voicing with a simpler structure in the same register.
+function chordContext(h) {
+  const { symbol, root, style } = h;
+  if (style && style !== "rootless") return null;
+  const q = qualities[symbol];
+  const r = note(root);
+  const families = [
+    [
+      /^mMaj/,
+      "mMaj7",
+      ["Melodic minor", "Harmonic minor", "Lydian b3"],
+      "Try it as a minor tonic. The minor third and major seventh give the chord its distinctive pull.",
+    ],
+    [
+      /^maj(7|9|13)/,
+      "maj7",
+      [
+        "Ionian",
+        "Lydian",
+        "Lydian augmented",
+        "Ionian #5",
+        "Harmonic major",
+        "Lydian #2",
+      ],
+      "Try it on a major tonic or a major subdominant.",
+    ],
+    [
+      /^(ø|m7b5)/,
+      "m7b5",
+      ["Locrian ♮2", "Locrian", "Locrian ♮6"],
+      "Try it as ii in a minor ii–V–i, resolving through " +
+        note(root + 5) +
+        "7 to " +
+        note(root - 2) +
+        "m.",
+    ],
+    [
+      /^m(7|9|11|13)/,
+      "m7",
+      ["Dorian", "Aeolian", "Phrygian", "Dorian #4", "Dorian b2"],
+      "Try it over a minor pedal. The sixth and ninth help distinguish the available modes.",
+    ],
+    [
+      /^(7|9|11|13)/,
+      "7",
+      [
+        "Mixolydian",
+        "Lydian dominant",
+        "Mixolydian b6",
+        "Phrygian dominant",
+        "Half-whole diminished",
+        "Altered",
+        "Whole tone",
+        "Mixolydian b2",
+      ],
+      "Try resolving the dominant down a fifth to " + note(root + 5) + ".",
+    ],
+  ];
+  const family = families.find(([pattern]) => pattern.test(symbol));
+  if (!family || symbol.includes("sus")) return null;
+  const [, base, candidates, use] = family;
+  const basic = qualities[base];
+  const extra = q.ds.filter((d) => !basic.ds.includes(d));
+  const label = r + base;
+  const reference = h.ns.filter((n) =>
+    basic.notes.some((x) => mod(n - root - x) === 0),
+  );
+  const fits = candidates
+    .filter((name) => q.notes.every((n) => scales[name].notes.includes(mod(n))))
+    .slice(0, 2);
+  const colors = extra
+    .map((d) => spell(root, d) + " (" + d + ")")
+    .join(" and ");
+  let description = extra.length
+    ? "Compared with " + label + ", listen for " + colors + ". "
+    : "";
+  if (symbol === "mMaj9#11") {
+    description +=
+      "Try it in place of " +
+      label +
+      " on a minor tonic. " +
+      spell(root, "#11") +
+      " can rise a semitone to " +
+      spell(root, "5") +
+      ". " +
+      r +
+      " Lydian b3, the fourth mode of " +
+      spell(root, "5") +
+      " harmonic major, contains all six notes. " +
+      r +
+      " melodic minor has " +
+      spell(root, "4") +
+      " instead.";
+  } else {
+    if (
+      extra.includes("#11") &&
+      base === "7" &&
+      fits.includes("Lydian dominant")
+    )
+      description +=
+        "As a substitute dominant, let the bass fall a semitone to " +
+        note(root - 1) +
+        ". The raised fourth can stay as the fifth of the new tonic.";
+    else if (extra.includes("#11") && base === "maj7")
+      description +=
+        "The raised fourth " +
+        spell(root, "#11") +
+        " sits a whole step above the major third. Try sustaining it over a major tonic.";
+    else if (extra.includes("b9") && base === "7")
+      description +=
+        "Resolve " +
+        spell(root, "b9") +
+        " down to " +
+        r +
+        ", the fifth of the target chord on " +
+        note(root + 5) +
+        ".";
+    else if (extra.includes("13") && base === "m7")
+      description +=
+        "The natural sixth " +
+        spell(root, "13") +
+        " gives this minor chord its Dorian color.";
+    else if (extra.includes("b13") && base === "m7")
+      description +=
+        "The lowered sixth " +
+        spell(root, "b13") +
+        " can fall a semitone to the fifth, " +
+        spell(root, "5") +
+        ".";
+    else description += use;
+    if (fits.length)
+      description +=
+        " Scale " +
+        (fits.length === 1 ? "option" : "options") +
+        " · " +
+        fits.map((n) => r + " " + n).join(" or ") +
+        ".";
+    else
+      description +=
+        " Treat the altered tones as individual colors when choosing a line.";
+  }
+  return {
+    description,
+    label,
+    fits,
+    reference:
+      extra.length && !style && reference.length === basic.notes.length
+        ? reference
+        : null,
+  };
+}
+
+function scaleChoices(c) {
+  if (!c.pattern) return c.notes ? [c.name] : [];
+  if (c.id === "B8")
+    return [
+      ["Ionian", "Lydian"],
+      ["Dorian", "Aeolian"],
+      ["Mixolydian", "Lydian dominant"],
+    ][c.tier];
+  return [
+    "Dorian",
+    "Lydian",
+    "Mixolydian",
+    "Lydian dominant",
+    "Altered",
+    "Locrian ♮2",
+    "Phrygian dominant",
+    "Melodic minor",
+    "Mixolydian b6",
+  ];
 }
