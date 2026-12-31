@@ -1,7 +1,39 @@
 const $ = (id) => document.getElementById(id);
-let audio, bus, animation;
+let audio,
+  bus,
+  animation,
+  watchdog,
+  requestId = 0;
+const voices = new Set();
+let activeRequest = false;
+function releaseContext() {
+  const previous = audio;
+  audio = undefined;
+  if (previous && previous.state !== "closed") previous.close().catch(() => {});
+}
+function abortPlayback(message) {
+  stopAudio();
+  releaseContext();
+  $("play").disabled = false;
+  $("playHint").textContent = message;
+}
+function backgroundAudio() {
+  if (activeRequest) abortPlayback("Interrupted · Tap play to retry");
+  else releaseContext();
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) backgroundAudio();
+});
+window.addEventListener("pagehide", backgroundAudio);
+
 function stopAudio() {
+  requestId++;
+  activeRequest = false;
+  clearTimeout(watchdog);
   if (bus) bus.disconnect();
+  bus = undefined;
+  for (const osc of voices) osc.stop();
+  voices.clear();
   cancelAnimationFrame(animation);
   document
     .querySelectorAll(".lit,.playing")
@@ -30,13 +62,70 @@ function tone(n, start, length, amp) {
     );
   } else osc.type = $("sound").value === "Pure" ? "sine" : "triangle";
   osc.connect(env);
+  osc.onended = () => voices.delete(osc);
   osc.start(start);
+  voices.add(osc);
   osc.stop(start + length + 0.1);
 }
-async function play(events, highlight = true) {
-  audio ??= new AudioContext();
-  await audio.resume();
+// Start or resume from the tap itself. A superseded resume must never
+// schedule sound after Stop, another tap, or a change of question.
+async function play(events, highlight = true, onStarted) {
   stopAudio();
+  const id = requestId;
+  activeRequest = true;
+  $("playHint").textContent = "Starting audio…";
+  try {
+    // Where available, request media playback for deliberate listening.
+    try {
+      if (navigator.audioSession && navigator.audioSession.type !== "playback")
+        navigator.audioSession.type = "playback";
+    } catch {
+      /* AudioSession is optional. */
+    }
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (audio && ["interrupted", "closed"].includes(audio.state))
+        releaseContext();
+      audio ??= new (window.AudioContext || window.webkitAudioContext)();
+      const ctx = audio;
+      const initial = ctx.currentTime;
+      try {
+        // Some mobile contexts report running while their clock is frozen.
+        // Verify the clock advances before committing the exercise.
+        const resume =
+          ctx.state === "running" ? Promise.resolve() : ctx.resume();
+        await new Promise((resolve, reject) => {
+          const deadline = performance.now() + 800;
+          let error;
+          resume.catch((e) => {
+            error = e;
+          });
+          function poll() {
+            if (id !== requestId) return resolve();
+            if (error || ctx.state === "closed" || ctx.state === "interrupted")
+              return reject(error || new Error(ctx.state));
+            if (ctx.state === "running" && ctx.currentTime > initial)
+              return resolve();
+            if (performance.now() > deadline)
+              return reject(new Error("Audio startup timed out"));
+            setTimeout(poll, 15);
+          }
+          poll();
+        });
+        if (id !== requestId) return;
+        schedule(events, highlight, id, onStarted);
+        return;
+      } catch (error) {
+        if (id !== requestId) return;
+        if (attempt || bus) throw error;
+        releaseContext();
+      }
+    }
+  } catch (error) {
+    if (id === requestId)
+      abortPlayback("Audio unavailable · Tap play to retry");
+  }
+}
+function schedule(events, highlight, id, onStarted) {
   bus = audio.createGain();
   bus.connect(audio.destination);
   const beat = 60 / Math.min(300, Math.max(30, +$("tempo").value || 96));
@@ -62,11 +151,27 @@ async function play(events, highlight = true) {
   }
   const bars = [...$("wave").children];
   let last = -1;
+  let previousTime = audio.currentTime;
+  function checkClock() {
+    if (id !== requestId) return;
+    if (audio.state !== "running" || audio.currentTime <= previousTime) {
+      abortPlayback("Interrupted · Tap play to retry");
+      return;
+    }
+    previousTime = audio.currentTime;
+    watchdog = setTimeout(checkClock, 600);
+  }
+  watchdog = setTimeout(checkClock, 600);
   function tick() {
+    if (id !== requestId) return;
     const now = audio.currentTime;
     if (now >= time) {
       stopAudio();
       return;
+    }
+    if (now >= start && onStarted) {
+      onStarted();
+      onStarted = null;
     }
     $("playHint").textContent = "Playing…";
     bars.forEach((b, i) =>
@@ -75,7 +180,8 @@ async function play(events, highlight = true) {
         i / bars.length < (now - start) / (time - start),
       ),
     );
-    const idx = times.findLastIndex((t) => t <= now);
+    let idx = last;
+    while (idx + 1 < times.length && times[idx + 1] <= now) idx++;
     if (highlight && idx !== last) {
       document
         .querySelectorAll(".playing")

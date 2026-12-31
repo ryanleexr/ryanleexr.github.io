@@ -9,9 +9,9 @@
     <script defer src="catalog.js"></script>
     <script defer src="changes.js"></script>
     <script defer src="engine.js?v=extensions-3"></script>
-    <script defer src="media.js"></script>
+    <script defer src="media.js?v=audio-recovery-1"></script>
     <script defer src="coaching.js"></script>
-    <script defer src="app.js?v=extensions-3"></script>
+    <script defer src="app.js?v=audio-recovery-1"></script>
   </head>
   <body>
     <header>
@@ -37,7 +37,7 @@
           <button id="stop" aria-label="Stop playback">■</button>
         </div>
         <div class="between">
-          <span id="playHint">Press space to play</span
+          <span id="playHint" role="status">Press space to play</span
           ><label
             ><input type="number" id="tempo" min="30" max="300" value="96" />
             BPM</label

@@ -1060,8 +1060,9 @@ function finish(reveal) {
       );
 }
 $("play").onclick = () => {
-  play(active.events);
-  if (!answered && $("limit").selectedIndex) $("play").disabled = true;
+  play(active.events, true, () => {
+    if (!answered && $("limit").selectedIndex) $("play").disabled = true;
+  });
 };
 $("stop").onclick = stopAudio;
 $("check").onclick = () => finish(false);
