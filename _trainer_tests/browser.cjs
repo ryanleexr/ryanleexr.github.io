@@ -62,7 +62,7 @@ const { chromium } = require("playwright");
       if (
         !$("detail").textContent.includes("A harmonic major") ||
         !$("compare") ||
-        active.h.context.reference.length !== 4
+        active.h.comparison.ns.length !== 4
       )
         throw Error("comparison");
     });
@@ -128,6 +128,7 @@ const { chromium } = require("playwright");
               active.hs.forEach((h, i) => ($("h" + i).value = h.label));
             } else $("entry").value = active.answer;
             finish(false);
+            if (c.symbol && !$("compare")) throw Error("Missing comparison");
             if (
               !$("score").querySelector("svg") ||
               !$("feedback").textContent.includes("Correct")
@@ -177,6 +178,17 @@ const { chromium } = require("playwright");
       }
       assert(matches("C7+", ["C7#5"]), "suffix");
       assert(!matches("C7", ["C+7"]), "plain dominant");
+      active = exercise(
+        catalog.find((c) => c.symbol === "maj9#5"),
+        { key: 11, octave: 0, inv: 0, spread: true, beats: 2 },
+      );
+      start(true);
+      finish(true);
+      assert(
+        $("compare").textContent.includes("Bmaj9 → B+maj9"),
+        "B augmented major ninth",
+      );
+      $("compare").click();
       load("7#5", "A2");
       $("quality").value = "+7";
       document.querySelector(".chips button").click();

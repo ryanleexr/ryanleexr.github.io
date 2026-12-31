@@ -229,6 +229,7 @@ function exercise(c, opt) {
   if (c.symbol) {
     const h = chord(c.symbol, r, c.style, opt.inv, opt.spread);
     h.context = chordContext(h);
+    h.comparison = comparisonFor(h);
     if (h.context && !h.style)
       h.tip = "Degrees " + qualities[h.symbol].ds.join(" · ") + ".";
     return {
@@ -527,13 +528,15 @@ function chordContext(h) {
   ];
   const family = families.find(([pattern]) => pattern.test(symbol));
   if (!family || symbol.includes("sus")) return null;
-  const [, base, candidates, use] = family;
+  const [, standard, candidates, use] = family;
+  const natural = symbol.replace(/[#b]5/, "");
+  const base =
+    symbol !== natural && symbol !== "m7b5" && qualities[natural]
+      ? natural
+      : standard;
   const basic = qualities[base];
   const extra = q.ds.filter((d) => !basic.ds.includes(d));
   const label = r + base;
-  const reference = h.ns.filter((n) =>
-    basic.notes.some((x) => mod(n - root - x) === 0),
-  );
   const fits = candidates
     .filter((name) => q.notes.every((n) => scales[name].notes.includes(mod(n))))
     .slice(0, 2);
@@ -612,10 +615,7 @@ function chordContext(h) {
     description,
     label,
     fits,
-    reference:
-      extra.length && !style && reference.length === basic.notes.length
-        ? reference
-        : null,
+    base: extra.length ? base : null,
   };
 }
 
@@ -646,4 +646,89 @@ function chordNotation(value) {
     .replace(/m\(#5\)/g, "m+")
     .replace(/aug(?![a-z])/g, "+")
     .replace(/(maj7|maj9|7b9|7#9|7|9)#5/g, "+$1");
+}
+
+// Use the nearest related quality. Retain shared voices and move altered
+// degrees in place so the ear can isolate the change.
+function comparisonFor(h) {
+  const { root, symbol, style, ns } = h;
+  const related = {
+    maj: "m",
+    m: "maj",
+    dim: "m",
+    aug: "maj",
+    "m(#5)": "m",
+    maj7: "maj",
+    m7: "m",
+    7: "maj",
+    m7b5: "m7",
+    mMaj7: "m7",
+    dim7: "dim",
+    dimMaj7: "dim7",
+    "6/9": "6",
+    "m6/9": "m6",
+    "6#11": "6",
+    m6add11: "m6",
+    "7sus4": "7",
+    "7sus2": "7",
+    maj7sus4: "maj7",
+    maj9sus4: "maj9",
+    "9sus4": "9",
+    "13sus4": "13",
+    "7susb9": "7sus4",
+    "7susb13": "7sus4",
+    "13susb9": "13sus4",
+    "Ger+6": "It+6",
+    "Fr+6": "It+6",
+    "Swiss+6": "It+6",
+    "It+6": "Fr+6",
+    N6: "m",
+    shell7: "7",
+    shellm7: "m7",
+    shellMaj7: "maj7",
+    quartal: "m7",
+    quintal: "6/9",
+    "whole-tone": "9",
+    Tristan: "dim7",
+    dim7add13: "dim",
+    cluster: "diatonic-cluster",
+    "diatonic-cluster": "cluster",
+    SoWhat: "quartal",
+    Barron: "m11",
+  };
+  const base =
+    h.context?.base ||
+    (style
+      ? symbol
+      : related[symbol] ||
+        (symbol.startsWith("dim7add")
+          ? "dim7"
+          : symbol.startsWith("m") && !symbol.startsWith("maj")
+            ? "m"
+            : "maj"));
+  const plain = chord(base, root);
+  const voiced = style && style !== "rootless";
+  if (voiced)
+    return {
+      ...plain,
+      label:
+        plain.label +
+        (style.startsWith("drop") || ["spread", "locked"].includes(style)
+          ? " (standard)"
+          : ""),
+    };
+  const src = qualities[symbol];
+  const target = qualities[base];
+  const notes = target.ds.map((d, i) => {
+    const degree = d.replace(/^[b#]+/, "");
+    const same = ns.find((n) => mod(n - root) === mod(target.notes[i]));
+    if (same !== undefined) return same;
+    const j = src.ds.findIndex((x) => x.replace(/^[b#]+/, "") === degree);
+    const shifted = ns.find((n) => mod(n - root) === mod(src.notes[j]));
+    if (shifted !== undefined) return shifted + target.notes[i] - src.notes[j];
+    return (
+      root + target.notes[i] - (style === "rootless" && d === "1" ? 12 : 0)
+    );
+  });
+  return { ...plain, ns: sorted(notes) };
 }

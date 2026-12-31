@@ -780,13 +780,6 @@ function finish(reveal) {
       '<button id="withRoot">+ Root</button>';
     if (h.context) {
       info += "<p>" + pretty(h.context.description) + "</p>";
-      if (h.context.reference)
-        info +=
-          '<button id="compare">▶ ' +
-          pretty(h.context.label) +
-          " → " +
-          pretty(a.h ? chordNotation(a.answer) : a.answer) +
-          "</button>";
       for (const name of h.context.fits)
         info +=
           '<button data-scale="' +
@@ -795,6 +788,12 @@ function finish(reveal) {
           pretty(note(h.root) + " " + name) +
           "</button>";
     }
+    info +=
+      '<button id="compare">▶ ' +
+      pretty(chordNotation(h.comparison.label)) +
+      " → " +
+      pretty(chordNotation(a.answer)) +
+      "</button>";
     info += keyboard(h);
     for (const [rank, title] of [
       "Same pitches",
@@ -906,7 +905,7 @@ function finish(reveal) {
   if ($("compare"))
     $("compare").onclick = () =>
       play(
-        [a.h.context.reference, a.h.ns].map((ns) => ({ ns, beats: 2 })),
+        [a.h.comparison.ns, a.h.ns].map((ns) => ({ ns, beats: 2 })),
         false,
       );
   $("detail")

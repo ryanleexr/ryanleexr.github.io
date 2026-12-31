@@ -20,6 +20,16 @@ for(const c of catalog){
  assert(e.ns.every(n=>Number.isInteger(n)&&n>=0&&n<=127),c.name)
  assert(e.beats>0)
  }
+ if(c.symbol){
+ const ref=a.h.comparison
+ assert(ref,c.name)
+ assert.equal(pcs(ref.ns),pcs(qualities[ref.symbol].notes.map(n=>n+a.h.root)),c.name)
+ assert.notEqual(ref.ns.join(),a.h.ns.join(),c.name)
+ if(c.symbol==="maj9#5"){
+ assert.equal(ref.symbol,"maj9")
+ assert.equal(ref.ns.filter(n=>!a.h.ns.includes(n)).length,1)
+ }
+ }
  if(c.chords){
  assert(c.chords.length>=2&&c.chords.length<=8)
  for(const [l,r] of c.tags)assert(l>=1&&l<r&&r<=a.hs.length)
