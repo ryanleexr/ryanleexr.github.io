@@ -1,0 +1,37 @@
+const fs = require("node:fs");
+const vm = require("node:vm");
+const assert = require("node:assert/strict");
+const path = require("node:path");
+const source = ["catalog", "changes", "engine"]
+  .map((file) =>
+    fs.readFileSync(path.join(__dirname, "../trainer", file + ".js"), "utf8"),
+  )
+  .join("\n");
+vm.runInNewContext(
+  source +
+    `
+for(const c of catalog){
+ for(let key=0;key<12;key++){
+ const a=exercise(c,{key,octave:0,inv:key%4,spread:key%2,beats:2,voicing:key%3,pattern:'Ascending'})
+ assert(a.answer)
+ assert(a.events.length)
+ for(const e of a.events){
+ assert(e.ns.length)
+ assert(e.ns.every(n=>Number.isInteger(n)&&n>=0&&n<=127),c.name)
+ assert(e.beats>0)
+ }
+ if(c.chords){
+ assert(c.chords.length>=2&&c.chords.length<=8)
+ for(const [l,r] of c.tags)assert(l>=1&&l<r&&r<=a.hs.length)
+ }
+ }
+}
+for(const q of Object.values(qualities))if(q.ds.includes('b9')||q.ds.includes('#9'))assert(!q.ds.includes('9'),q.symbol)
+assert.equal(scales['Altered'].notes.join(),'0,1,3,4,6,8,10')
+assert.equal(scales['Lydian dominant'].notes.join(),'0,2,4,6,7,9,10')
+assert.equal(pcs(chord('13b9',48,'rootless').ns),'1,4,9,10')
+assert.equal(pcs(chord('Ger+6',48).ns),pcs(chord('Swiss+6',48).ns))
+console.log(catalog.length,'entries across 12 centers')
+`,
+  { assert, console },
+);

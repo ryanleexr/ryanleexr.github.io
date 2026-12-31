@@ -1,0 +1,900 @@
+const tiers = ["Core", "Extended", "Specialist"],
+  tracks = ["Chords", "Scales", "Progressions", "Integrated"];
+const opts = (a) => a.map((x) => "<option>" + x + "</option>").join("");
+const select = (id, a) => '<select id="' + id + '">' + opts(a) + "</select>";
+const defaults = ["A4J", "B4J", "C5J", "D1"];
+const sets = defaults.map((id) => new Set(catalog.filter((c) => c.id === id)));
+let track = 0,
+  active,
+  round = 0,
+  total = 0,
+  correct = 0,
+  draft,
+  tags = [],
+  answered = false,
+  rootChoice = "";
+function setting(id, label, items, advanced = false) {
+  $(advanced ? "advanced" : "controls").insertAdjacentHTML(
+    "beforeend",
+    "<label>" + label + select(id, items) + "</label>",
+  );
+}
+setting("key", "Root / center", ["Random", ...names]);
+setting("beats", "Beats per chord", [2, 1, 4, 0.5]);
+setting("sound", "Sound", ["Keys", "Triangle", "Pure"]);
+setting("pattern", "Scale pattern", [
+  "Ascending",
+  "Descending",
+  "Thirds",
+  "Shuffle",
+  "Motif",
+  "Enclosure",
+]);
+setting("over", "Scale backing", ["None", "Chord"]);
+setting("rhythm", "Phrase rhythm", ["Straight", "Swing", "Varied"], true);
+setting("length", "Progression length", ["Any", 2, 3, 4, 5, 6, 7, 8]);
+setting("notation", "Chord entries", ["Absolute", "Roman numerals"]);
+setting("analysis", "Progression answer", [
+  "Chords + center",
+  "Include segments",
+]);
+setting(
+  "inv",
+  "Chord inversion",
+  ["Root position", "Random", "First", "Second"],
+  true,
+);
+setting("spread", "Chord spacing", ["Close", "Open"], true);
+setting("octave", "Register", [0, -1, 1], true);
+setting("attack", "Attack", ["Block", "Rolled"], true);
+setting("tuning", "Concert A (Hz)", [440, 442, 432, 415], true);
+setting(
+  "anchor",
+  "Rootless reference",
+  ["None", "Play root first", "ii–V into root"],
+  true,
+);
+setting(
+  "voicing",
+  "Progression voicings",
+  ["As written", "Smooth inversions", "Omit seventh-chord roots"],
+  true,
+);
+setting(
+  "transcribe",
+  "Isolated chords",
+  ["Name only", "Name + exact pitches"],
+  true,
+);
+setting("limit", "Replays", ["Unlimited", "One listen"], true);
+let saved = {};
+const controls = [...$("options").querySelectorAll("select")];
+function snapshot() {
+  return Object.fromEntries(controls.map((e) => [e.id, e.value]));
+}
+saved = snapshot();
+function pool(set) {
+  return [...set].filter(
+    (c) =>
+      !c.chords ||
+      $("length").value === "Any" ||
+      c.chords.length === +$("length").value,
+  );
+}
+$("settings").onclick = () => $("options").showModal();
+$("options").onclose = () =>
+  controls.forEach((el) => (el.value = saved[el.id]));
+$("save").onclick = () => {
+  if (!pool(sets[track]).length)
+    return alert(
+      "No selected progressions have that length. Choose Any or expand the practice set.",
+    );
+  const reset = controls.some(
+    (e) =>
+      !["sound", "attack", "tuning"].includes(e.id) && saved[e.id] !== e.value,
+  );
+  saved = snapshot();
+  $("options").close();
+  if (reset) start();
+};
+document
+  .querySelectorAll("[data-close]")
+  .forEach((b) => (b.onclick = () => b.closest("dialog").close()));
+function subset() {
+  return catalog.filter((c) => c.track === tracks[track]);
+}
+function refresh() {
+  for (const el of $("drawer").querySelectorAll("input")) {
+    const matching = subset().filter((c) =>
+      el.dataset.index != null
+        ? c.index === +el.dataset.index
+        : (!el.dataset.level || el.dataset.level === c.id) &&
+          (!el.dataset.tier || +el.dataset.tier === c.tier),
+    );
+    el.checked = matching.every((c) => draft.has(c));
+    el.indeterminate = !el.checked && matching.some((c) => draft.has(c));
+    el.onchange = () => {
+      matching.forEach((c) => (el.checked ? draft.add(c) : draft.delete(c)));
+      refresh();
+    };
+  }
+  $("count").textContent =
+    draft.size + " selected · " + pool(draft).length + " eligible";
+  $("apply").disabled = !draft.size;
+}
+$("practice").onclick = () => {
+  draft = new Set(sets[track]);
+  $("filter").innerHTML =
+    '<label><input type="checkbox"> All levels</label> ' +
+    tiers
+      .map(
+        (t, i) =>
+          '<label><input type="checkbox" data-tier="' +
+          i +
+          '">' +
+          t +
+          "</label>",
+      )
+      .join(" ");
+  $("library").innerHTML = unique(subset().map((c) => c.id))
+    .map((id) => {
+      const cs = subset().filter((c) => c.id === id);
+      return (
+        "<details " +
+        (cs.some((c) => draft.has(c)) ? "open" : "") +
+        '><summary><input type="checkbox" data-level="' +
+        id +
+        '"> ' +
+        id +
+        " · " +
+        cs[0].title +
+        "</summary>" +
+        tiers
+          .map((t, i) => {
+            const group = cs.filter((c) => c.tier === i);
+            return group.length
+              ? '<strong><input type="checkbox" data-level="' +
+                  id +
+                  '" data-tier="' +
+                  i +
+                  '">' +
+                  t +
+                  "</strong>" +
+                  group
+                    .map(
+                      (c) =>
+                        '<label><input type="checkbox" data-index="' +
+                        c.index +
+                        '">' +
+                        pretty(c.name) +
+                        "</label>",
+                    )
+                    .join("")
+              : "";
+          })
+          .join("") +
+        "</details>"
+      );
+    })
+    .join("");
+  refresh();
+  $("drawer").showModal();
+  $("drawer").scrollTop = 0;
+};
+$("apply").onclick = () => {
+  if (!pool(draft).length) {
+    $("length").value = "Any";
+    saved.length = "Any";
+  }
+  sets[track] = draft;
+  $("drawer").close();
+  start();
+};
+tracks.forEach((t, i) => {
+  const b = document.createElement("button");
+  b.textContent = t;
+  b.onclick = () => {
+    if (i === track) return;
+    track = i;
+    if (!pool(sets[i]).length) {
+      $("length").value = "Any";
+      saved.length = "Any";
+    }
+    start();
+  };
+  $("tracks").append(b);
+});
+$("wave").innerHTML = Array.from(
+  { length: 132 },
+  (_, i) =>
+    '<i style="height:' +
+    Math.round(
+      8 +
+        Math.pow(Math.sin(i * 0.087), 2) *
+          Math.pow(Math.cos(i * 0.134), 2) *
+          69 +
+        Math.abs(Math.sin(i * 9.65)) * 17,
+    ) +
+    '%"></i>',
+).join("");
+function start(retry = false) {
+  stopAudio();
+  if (!retry) {
+    const choices = pool(sets[track]);
+    const c = pick(
+      choices.length > 1 ? choices.filter((c) => c !== active?.c) : choices,
+    );
+    active = exercise(c, {
+      voicing: $("voicing").selectedIndex,
+      key: $("key").selectedIndex
+        ? $("key").selectedIndex - 1
+        : pick(names.map((_, i) => i)),
+      beats: +$("beats").value,
+      octave: +$("octave").value,
+      pattern: $("pattern").value,
+      over: $("over").selectedIndex,
+      spread: $("spread").selectedIndex,
+      inv: [
+        0,
+        Math.floor(Math.random() * (qualities[c.symbol]?.notes.length || 3)),
+        1,
+        2,
+      ][$("inv").selectedIndex],
+    });
+    if ($("rhythm").selectedIndex && active.events.length > 1) {
+      for (let i = 0; i < active.events.length - 1; i += 2) {
+        const pair = active.events.slice(i, i + 2),
+          length = pair[0].beats + pair[1].beats;
+        const fraction =
+          $("rhythm").selectedIndex === 1 ? 2 / 3 : pick([0.25, 0.5, 0.75]);
+        pair[0].beats = length * fraction;
+        pair[1].beats = length * (1 - fraction);
+      }
+    }
+    if ($("anchor").selectedIndex && ["rootless", "guides"].includes(c.style)) {
+      const r = active.h.root;
+      if ($("anchor").selectedIndex === 1)
+        active.events.unshift({ ns: [r - 12], beats: 1 });
+      else
+        active.events.unshift(
+          ...["Dm7", "G7"].map((token) => ({ ...realize(token, r), beats: 1 })),
+        );
+    }
+    round++;
+  }
+  answered = false;
+  tags = [];
+  rootChoice = "";
+  Array.from($("tracks").children).forEach((b, i) =>
+    b.classList.toggle("active", track === i),
+  );
+  const ids = unique([...sets[track]].map((c) => c.id));
+  $("scope").textContent =
+    ids.length === 1
+      ? ids[0] + " · " + active.c.title
+      : "Custom practice · " + ids.length + " levels";
+  $("counter").textContent = "Exercise " + String(round).padStart(2, "0");
+  $("solution").hidden = true;
+  $("response").hidden = false;
+  $("play").disabled = false;
+  $("playHint").textContent =
+    active.c.style &&
+    ["rootless", "guides"].includes(active.c.style) &&
+    $("anchor").selectedIndex
+      ? "Identify the last voicing"
+      : "Space to play";
+  $("prompt").textContent = {
+    Chord: "Name the chord",
+    Scale: "Name the scale",
+    Progression: "Identify the changes",
+  }[active.kind];
+  const f = $("fields");
+  if (active.hs) {
+    f.innerHTML =
+      '<small>Home or starting center</small><div class="row">' +
+      select("center", ["Key…", ...names]) +
+      select("mode", ["major", "minor"]) +
+      '</div><div class="answers">' +
+      active.hs
+        .map(
+          (h, i) =>
+            "<label>Chord " +
+            (i + 1) +
+            '<input autocomplete="off" placeholder="e.g. Dm7" id="h' +
+            i +
+            '"></label>',
+        )
+        .join("") +
+      '</div><small>Include slash bass notes. For augmented sixths use It+6, Fr+6, Ger+6 or Swiss+6.</small><div id="segments"></div>';
+    if ($("notation").selectedIndex) {
+      f.querySelectorAll(".answers input").forEach(
+        (e) => (e.placeholder = "e.g. ii7"),
+      );
+      f.querySelectorAll("small")[1].textContent =
+        "Use major-reference numerals, lowercase for minor, and / for bass degree, e.g. bIII, ii7, I/V. Applied dominants such as V7/ii also work.";
+    }
+    if (active.comparison)
+      f.insertAdjacentHTML(
+        "afterbegin",
+        "<p>One chord differs from this chart. Enter what you hear.</p><b>" +
+          active.comparison.join(" → ") +
+          "</b>",
+      );
+    if (active.extras?.length) {
+      const task = active.c.task;
+      const label = {
+        scales: "Scale per chord, without tonic",
+        outer: "Bass and soprano with octaves, e.g. C3 E5",
+        exact: "All pitches low to high, e.g. C3 E3 G3 E4",
+        overlay: "Upper notes in order, e.g. D F A",
+      }[task];
+      f.insertAdjacentHTML(
+        "beforeend",
+        "<p>" +
+          label +
+          '</p><div class="answers">' +
+          active.extras
+            .map(
+              (_, i) =>
+                "<label>" +
+                (i + 1) +
+                (task === "scales"
+                  ? select("extra" + i, [
+                      "Scale…",
+                      ...Object.keys(scales).sort(),
+                    ])
+                  : '<input id="extra' + i + '">') +
+                "</label>",
+            )
+            .join("") +
+          "</div>",
+      );
+    }
+    if (active.c.task === "implied")
+      $("prompt").textContent = "Infer the arpeggiated changes";
+    if ($("analysis").selectedIndex) segments();
+  } else {
+    f.innerHTML =
+      '<div class="chips">' +
+      names.map((n) => "<button>" + pretty(n) + "</button>").join("") +
+      '</div><div class="row"><input id="entry" autocomplete="off" aria-label="Answer" placeholder="' +
+      (active.h
+        ? "Chord symbol, e.g. Db13#11"
+        : "Tonic and scale, e.g. C Dorian") +
+      '">' +
+      select("quality", [
+        "Choose " + (active.h ? "quality" : "scale") + "…",
+        ...(active.h ? Object.keys(qualities) : Object.keys(scales).sort()),
+      ]) +
+      "</div><small>" +
+      (active.h
+        ? "Use the implied root for rootless chords. For layers, enter D over C7. For classical predominants, enter the key and type, e.g. C N6."
+        : "Choose the tonal center and collection. For a side-slip, identify the home scale.") +
+      "</small>";
+    if (active.h) {
+      f.insertAdjacentHTML(
+        "beforeend",
+        '<details><summary>Build a chord</summary><div class="builder" id="base"></div><div class="builder" id="alter"></div><small>Choose a root above. Add alterations in any order.</small></details>',
+      );
+      let base = "maj",
+        alter = [];
+      const build = () => {
+        const symbol =
+          base +
+          ["b9", "#9", "#11", "b13"].filter((x) => alter.includes(x)).join("");
+        $("entry").value = rootChoice + (symbol === "maj" ? "" : symbol);
+        $("quality").value = symbol;
+      };
+      for (const [id, choices] of [
+        [
+          "base",
+          [
+            "maj",
+            "m",
+            "dim",
+            "aug",
+            "6",
+            "m6",
+            "maj7",
+            "m7",
+            "m7b5",
+            "dim7",
+            "7",
+            "9",
+            "13",
+            "maj9",
+            "m9",
+            "m11",
+            "7sus4",
+          ],
+        ],
+        ["alter", ["b9", "#9", "#11", "b13"]],
+      ]) {
+        for (const x of choices) {
+          const b = document.createElement("button");
+          b.textContent = pretty(x);
+          $(id).append(b);
+          b.onclick = () => {
+            if (id === "base") {
+              base = x;
+              alter = [];
+              f.querySelectorAll(".builder button").forEach((z) =>
+                z.classList.remove("active"),
+              );
+              b.classList.add("active");
+            } else {
+              b.classList.toggle("active");
+              alter = alter.includes(x)
+                ? alter.filter((y) => y !== x)
+                : [...alter, x];
+            }
+            build();
+          };
+        }
+      }
+      if ($("transcribe").selectedIndex)
+        f.insertAdjacentHTML(
+          "beforeend",
+          '<div class="row"><input id="pitches" placeholder="Low to high, e.g. C3 E3 G3"></div>',
+        );
+    }
+    const update = () => {
+      const q = $("quality").selectedIndex ? $("quality").value : "";
+      $("entry").value =
+        rootChoice + (active.h && !/\+6|N6/.test(q) ? "" : " ") + q;
+    };
+    f.querySelectorAll(".chips button").forEach(
+      (b, i) =>
+        (b.onclick = () => {
+          rootChoice = names[i];
+          f.querySelectorAll(".chips button").forEach((x) =>
+            x.classList.toggle("active", x === b),
+          );
+          update();
+        }),
+    );
+    $("quality").onchange = () => {
+      if (!rootChoice && /^[A-G]/i.test($("entry").value))
+        rootChoice = note(parseNote($("entry").value)[0]);
+      update();
+    };
+  }
+}
+function segments() {
+  const positions = active.hs.map((_, i) => i + 1);
+  $("segments").innerHTML =
+    '<h3>Functional analysis</h3><small>Tag the whole phrase and any nested cadences. Ranges may overlap.</small><div class="segment">From ' +
+    select("from", positions) +
+    " to " +
+    select("to", positions) +
+    select("family", Object.keys(families)) +
+    '<select id="variant"></select><button id="add">+ Tag</button></div><div id="tagList"></div>';
+  $("to").value = positions.length;
+  $("family").onchange = () =>
+    ($("variant").innerHTML = opts(
+      unique(
+        catalog
+          .flatMap((c) => c.tags || [])
+          .filter((t) => t[2] === $("family").value)
+          .map((t) => t[3]),
+      ),
+    ));
+  $("family").onchange();
+  function show() {
+    $("tagList").innerHTML = tags
+      .map((t) => "<button>" + t[0] + "–" + t[1] + " · " + t[3] + " ×</button>")
+      .join("");
+    Array.from($("tagList").children).forEach(
+      (b, i) =>
+        (b.onclick = () => {
+          tags.splice(i, 1);
+          show();
+        }),
+    );
+  }
+  $("add").onclick = () => {
+    const tag = [
+      +$("from").value,
+      +$("to").value,
+      $("family").value,
+      $("variant").value,
+    ];
+    if (tag[0] < tag[1] && !tags.some((t) => String(t) === String(tag)))
+      tags.push(tag);
+    show();
+  };
+}
+function normalize(s) {
+  return s
+    .trim()
+    .replaceAll("♭", "b")
+    .replaceAll("♯", "#")
+    .replaceAll("Δ", "maj")
+    .replaceAll("°", "dim")
+    .replace(/ø7?(?!\d)/g, "m7b5")
+    .replace(/−|^([A-G][b#]?)-/g, "$1m")
+    .replace(/([A-G][b#]?)M(?=\d|$)/g, "$1maj")
+    .replace(/([A-G][b#]?)\+$/g, "$1aug")
+    .replace(/major$/i, "maj")
+    .replace(/minor$/i, "m")
+    .replace(/min(?=\d)/gi, "m")
+    .replace(
+      /(^|\/| over )([a-gA-G][b#]?)/g,
+      (_, pre, n) => pre + note(parseNote(n)[0]),
+    )
+    .toLowerCase()
+    .replace(/[\s(),]/g, "")
+    .replace(/^([a-g][#b]?)maj$/, "$1")
+    .replace("mixolydian#11", "lydiandominant")
+    .replace("mixo#11", "lydiandominant")
+    .replace("superlocrian", "altered")
+    .replace("phrygian♮6", "dorianb2")
+    .replaceAll("♮", "");
+}
+function matches(s, choices) {
+  return choices.some((x) => normalize(x) === normalize(s));
+}
+function finish(reveal) {
+  if (answered) return;
+  const a = active;
+  let ok = false,
+    info = "";
+  if (a.hs) {
+    const center = $("center").value + " " + $("mode").value === a.answer;
+    const funcs = functional(a.hs, a.root);
+    const numerals = a.hs.map((h) => numeral(h, a.root));
+    const romanNorm = (s) =>
+      s
+        .trim()
+        .replaceAll("♭", "b")
+        .replaceAll("♯", "#")
+        .replaceAll("dim", "°")
+        .replaceAll("Δ", "maj")
+        .replace(/\s/g, "");
+    const results = a.hs.map((h, i) => {
+      const v = $("h" + i).value;
+      if ($("notation").selectedIndex)
+        return [numerals[i], funcs[i]]
+          .filter(Boolean)
+          .some((n) => romanNorm(n) === romanNorm(v));
+      return matches(v, [
+        h.label,
+        h.symbol.endsWith("+6") ? h.symbol : h.label,
+      ]);
+    });
+    const complete =
+      a.c.tags.every((t) => tags.some((x) => String(x) === String(t))) &&
+      tags.length === a.c.tags.length;
+    ok =
+      center &&
+      results.every(Boolean) &&
+      (!$("analysis").selectedIndex || complete);
+    info =
+      "<p>" +
+      a.c.name +
+      " · " +
+      a.tip +
+      "</p>" +
+      a.hs
+        .map(
+          (h, i) =>
+            '<button data-event="' +
+            i +
+            '" class="' +
+            (reveal ? "" : results[i] ? "ok" : "bad") +
+            '">' +
+            (i + 1) +
+            " · " +
+            pretty(h.label) +
+            "</button>",
+        )
+        .join("") +
+      "<p>" +
+      (reveal
+        ? ""
+        : results.filter(Boolean).length +
+          " / " +
+          results.length +
+          " chords · Center " +
+          (center ? "correct" : "missed")) +
+      "</p><h3>Functional analysis</h3>" +
+      a.c.tags
+        .map(
+          (t) =>
+            "<p>" +
+            t[0] +
+            "–" +
+            t[1] +
+            " · " +
+            t[2] +
+            " → <b>" +
+            t[3] +
+            "</b></p>",
+        )
+        .join("") +
+      (a.tip === families[a.c.tags[0][2]]
+        ? ""
+        : "<p>" + families[a.c.tags[0][2]] + "</p>");
+    if (a.extras?.length) {
+      info += "<h3>Additional answers</h3>";
+      a.extras.forEach((x, i) => {
+        const val = $("extra" + i).value;
+        const same =
+          a.c.task === "scales"
+            ? scales[val] && pcs(scales[val].notes) === pcs(scales[x].notes)
+            : val
+                .trim()
+                .split(/[ ,]+/)
+                .map((n) =>
+                  /^[a-gA-G]/.test(n)
+                    ? note(parseNote(n)[0]) + parseNote(n)[1]
+                    : n,
+                )
+                .join(" ") === x;
+        if (!same) ok = false;
+        info +=
+          '<p class="' +
+          (reveal ? "" : same ? "ok" : "bad") +
+          '">' +
+          a.hs[i].label +
+          " · " +
+          (a.c.task === "scales" ? a.captions[i] : x) +
+          "</p>";
+      });
+    }
+    info += "<p>Global numerals · " + numerals.join(" → ") + "</p>";
+    if (funcs.some(Boolean))
+      info +=
+        "<p>Local readings · " +
+        funcs.map((v, i) => v || numerals[i]).join(" → ") +
+        "</p>";
+    if ($("analysis").selectedIndex && !reveal)
+      info +=
+        "<p>Segments · " +
+        (complete
+          ? "all matched"
+          : tags.map((t) => t[0] + "–" + t[1] + " " + t[3]).join(", ") ||
+            "none submitted") +
+        "</p>";
+  } else if (a.h) {
+    const h = a.h;
+    const alternativesList = a.alts.filter(
+      (x) => x.rank === 0 || ["rootless", "guides"].includes(h.style),
+    );
+    const valid = [a.answer, ...alternativesList.map((x) => x.label)];
+    for (const label of [...valid]) {
+      const bass = note(h.ns[0]);
+      if (
+        !label.includes("/") &&
+        !label.includes(" ") &&
+        parseNote(label)[0] !== mod(h.ns[0])
+      )
+        valid.push(label + "/" + bass);
+    }
+    if (h.symbol === "7b9#9#11b13") valid.push(note(h.root) + "7alt");
+    if (h.symbol === "7sus4") valid.push(note(h.root) + "7sus");
+    if (h.symbol === "7susb9") valid.push(note(h.root) + "7sus4b9");
+    if (h.symbol === "ø9") valid.push(note(h.root) + "m9b5");
+    if (
+      h.style === "rootless" ||
+      h.style === "guides" ||
+      h.style?.startsWith("no") ||
+      h.style?.startsWith("root-")
+    ) {
+      for (const q of Object.values(qualities)) {
+        if (q.notes.length > 7 || /N6|\+6|shell/.test(q.symbol)) continue;
+        const full = q.notes.map((n) => n + h.root);
+        const subset = full.filter((n, i) => {
+          if (h.style === "guides")
+            return ["3", "b3", "7", "b7"].includes(q.ds[i]);
+          if (h.style === "rootless")
+            return i && !(q.ds[i] === "5" && full.length > 5);
+          if (h.style.startsWith("no"))
+            return q.ds[i].replace(/[b#]/g, "") !== h.style.slice(2);
+          return (
+            i === 0 || i === (h.style === "root-third" ? 1 : full.length - 1)
+          );
+        });
+        if (
+          pcs(subset) === pcs(h.ns) &&
+          !["guides", "root-third", "root-seventh"].includes(h.style)
+        )
+          valid.push(note(h.root) + (q.symbol === "maj" ? "" : q.symbol));
+      }
+    }
+    if (["Ger+6", "Swiss+6"].includes(h.symbol))
+      valid.push(note(h.root) + (h.symbol === "Ger+6" ? " Swiss+6" : " Ger+6"));
+    if (h.style === "root-seventh" || h.style === "root-third") {
+      for (const q of [
+        "maj",
+        "m",
+        "dim",
+        "aug",
+        "maj7",
+        "m7",
+        "7",
+        "mMaj7",
+        "m7b5",
+        "dim7",
+      ]) {
+        const tones = qualities[q].notes;
+        if (h.style === "root-seventh" && tones.length !== 4) continue;
+        if (
+          h.ns[1] - h.root ===
+          (h.style === "root-third" ? tones[1] : tones.at(-1))
+        )
+          valid.push(note(h.root) + (q === "maj" ? "" : q));
+      }
+    }
+    if (h.style === "guides")
+      valid.push(note(h.root) + "7", note(h.root + 6) + "7");
+    ok = matches($("entry").value, valid);
+    if ($("pitches")) {
+      const values = $("pitches")
+        .value.trim()
+        .split(/[ ,]+/)
+        .map((x) => {
+          if (!/^[A-Ga-g][b#]?\d$/.test(x)) return NaN;
+          const [n, octave] = parseNote(x);
+          return n + 12 * (+octave + 1);
+        });
+      ok = ok && values.join() === h.ns.join();
+    }
+    const common = [
+      ...a.alts.filter((x) => x.rank === 0).map((x) => x.label),
+      a.answer,
+    ].filter((x) =>
+      /^[A-G][b#]?(m|7|maj7|m7|m7b5|dim7|9|maj9|m9|13|6|m6)?$/.test(x),
+    );
+    info =
+      "<p>" +
+      pretty(a.tip) +
+      "</p>" +
+      (common.length
+        ? "<p>Common readings · " + common.join(", ") + "</p>"
+        : "") +
+      "<h3>Sounding notes</h3>" +
+      h.ns
+        .map((n, i) => {
+          const { s, octave } = written(n, h.spelling);
+          return (
+            '<button data-note="' + n + '">' + pretty(s) + octave + "</button>"
+          );
+        })
+        .join("") +
+      '<button id="withRoot">+ Root</button>';
+    info += keyboard(h);
+    for (const [rank, title] of [
+      "Same pitches",
+      "Possible omitted root",
+      "Possible omitted root and fifth",
+    ].entries()) {
+      const labels = a.alts
+        .filter((x) => x.rank === rank)
+        .map((x) => pretty(x.label));
+      if (labels.length)
+        info += "<p>" + title + " · " + labels.join(", ") + "</p>";
+    }
+    if (valid.length > 1)
+      info += "<small>Accepted here · " + unique(valid).join(", ") + "</small>";
+  } else {
+    const readings = [a.name, ...a.same].map((n) => note(a.root) + " " + n);
+    if (
+      !a.c.pattern &&
+      !$("over").selectedIndex &&
+      ["Shuffle", "Thirds"].includes($("pattern").value)
+    ) {
+      for (const n of a.ns)
+        if (
+          n !== a.root &&
+          pcs(a.ns.map((x) => x - n)) === pcs(a.ns.map((x) => x - a.root))
+        )
+          readings.push(note(n) + " " + a.name);
+    }
+    ok = matches($("entry").value, readings);
+    info =
+      "<p>" +
+      pretty(a.tip) +
+      "</p><h3>Scale tones</h3>" +
+      a.ns
+        .map(
+          (n) =>
+            '<button data-note="' +
+            n +
+            '">' +
+            pretty(written(n, a.spelling).s) +
+            "</button>",
+        )
+        .join("") +
+      (a.same.length
+        ? "<p>Same collection · " + a.same.join(", ") + "</p>"
+        : "") +
+      '<button id="straight">Play scale</button>';
+  }
+  if (!reveal) {
+    total++;
+    if (ok) correct++;
+    $("stats").textContent = correct + " / " + total + " correct";
+  }
+  answered = true;
+  $("play").disabled = false;
+  $("response").hidden = true;
+  $("solution").hidden = false;
+  $("feedback").innerHTML =
+    "<small>" +
+    (reveal ? "Solution" : ok ? "Correct" : "Review") +
+    " · " +
+    a.c.id +
+    " · " +
+    tiers[a.c.tier] +
+    "</small><h2>" +
+    pretty(a.answer) +
+    "</h2>";
+  if (!reveal) {
+    const p = document.createElement("p");
+    p.textContent =
+      "Your answer · " +
+      (a.hs
+        ? [
+            $("center").value,
+            $("mode").value,
+            ...a.hs.map((_, i) => $("h" + i).value || "—"),
+          ].join(" ")
+        : $("entry").value);
+    $("feedback").append(p);
+  }
+  $("detail").innerHTML = info + coaching(a);
+  staff(a.events);
+  document
+    .querySelectorAll("[data-note]")
+    .forEach(
+      (b) =>
+        (b.onclick = () => play([{ ns: [+b.dataset.note], beats: 1 }], false)),
+    );
+  document
+    .querySelectorAll("[data-event]")
+    .forEach(
+      (b) =>
+        (b.onclick = () =>
+          play([{ ns: a.hs[b.dataset.event].ns, beats: 2 }], false)),
+    );
+  if ($("withRoot"))
+    $("withRoot").onclick = () =>
+      play([{ ns: [a.h.root - 12, ...a.h.ns], beats: 2 }], false);
+  if ($("straight"))
+    $("straight").onclick = () =>
+      play(
+        [...a.ns, a.root + 12].map((n) => ({ ns: [n], beats: 0.5 })),
+        false,
+      );
+}
+$("play").onclick = () => {
+  play(active.events);
+  if (!answered && $("limit").selectedIndex) $("play").disabled = true;
+};
+$("stop").onclick = stopAudio;
+$("check").onclick = () => finish(false);
+$("reveal").onclick = () => finish(true);
+$("next").onclick = $("skip").onclick = () => start();
+$("retry").onclick = () => start(true);
+document.addEventListener("keydown", (e) => {
+  if (
+    document.querySelector("dialog[open]") ||
+    e.repeat ||
+    e.target.tagName === "SELECT"
+  )
+    return;
+  if (
+    e.code === "Space" &&
+    e.target.tagName !== "INPUT" &&
+    e.target.tagName !== "BUTTON"
+  ) {
+    e.preventDefault();
+    $("play").click();
+  }
+  if (e.key === "Enter" && e.target.tagName !== "BUTTON") {
+    e.preventDefault();
+    answered ? start() : finish(false);
+  }
+});
+start();

@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Perfect Pitch Trainer · Ryan Lee</title>
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="abcjs-basic-min.js"></script>
+    <script defer src="catalog.js"></script>
+    <script defer src="changes.js"></script>
+    <script defer src="engine.js"></script>
+    <script defer src="media.js"></script>
+    <script defer src="coaching.js"></script>
+    <script defer src="app.js"></script>
+  </head>
+  <body>
+    <header>
+      <a href="/">← Ryan Lee</a><span id="stats">0 / 0 correct</span
+      ><button id="settings">☷ &nbsp; Settings</button>
+    </header>
+    <main>
+      <div class="title">
+        <h1>Perfect Pitch Trainer</h1>
+        <button id="practice">Customize practice ↗</button>
+      </div>
+      <nav id="tracks"></nav>
+      <section id="player">
+        <div class="between">
+          <span id="scope"></span><span id="counter"></span>
+        </div>
+        <div class="transport">
+          <button id="play" aria-label="Play exercise">▶</button>
+          <div id="wave"></div>
+          <button id="stop" aria-label="Stop playback">■</button>
+        </div>
+        <div class="between">
+          <span id="playHint">Press space to play</span
+          ><label
+            ><input type="number" id="tempo" min="30" max="300" value="96" />
+            BPM</label
+          >
+        </div>
+      </section>
+      <section id="response">
+        <div class="between">
+          <h2 id="prompt"></h2>
+          <button class="link" id="reveal">Show solution</button>
+        </div>
+        <div id="fields"></div>
+        <div class="actions">
+          <button id="check" class="primary">Check answer ↵</button
+          ><button id="skip">Skip</button>
+        </div>
+      </section>
+      <section id="solution" hidden>
+        <div id="feedback" role="status"></div>
+        <div id="score"></div>
+        <div id="detail"></div>
+        <div class="actions">
+          <button id="next" class="primary">Next exercise →</button
+          ><button id="retry">Try again</button>
+        </div>
+      </section>
+      <footer>
+        <span>Space &nbsp; Play / replay</span
+        ><span>Enter &nbsp; Check / next</span><span>Notation by abcjs</span>
+      </footer>
+    </main>
+    <dialog id="drawer">
+      <div class="between">
+        <h2>Practice library</h2>
+        <button data-close>Close</button>
+      </div>
+      <p>
+        Combine levels or select individual concepts. Each level includes all
+        three tiers by default.
+      </p>
+      <div id="filter"></div>
+      <div id="library"></div>
+      <div class="apply between">
+        <span id="count"></span
+        ><button class="primary" id="apply">Start practice →</button>
+      </div>
+    </dialog>
+    <dialog id="options">
+      <div class="between">
+        <h2>Settings</h2>
+        <button data-close>Close</button>
+      </div>
+      <div id="controls"></div>
+      <details>
+        <summary>Advanced settings</summary>
+        <div id="advanced"></div>
+      </details>
+      <p>
+        Changes start a new question. Timing and timbre can be adjusted without
+        changing the exercise.
+      </p>
+      <button class="primary" id="save">Apply settings</button>
+    </dialog>
+    <datalist id="symbols"></datalist>
+  </body>
+</html>

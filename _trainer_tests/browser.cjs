@@ -1,0 +1,120 @@
+const { chromium } = require("playwright");
+(async () => {
+  const b = await chromium.launch({ channel: "chrome" });
+  try {
+    const p = await b.newPage();
+    const errors = [];
+    p.on("pageerror", (e) => errors.push(e.message));
+    await p.goto(
+      require("node:url").pathToFileURL(
+        require("node:path").resolve(__dirname, "../trainer/index.html"),
+      ).href,
+    );
+    for (let i = 0; i < 4; i++) {
+      await p.locator("nav button").nth(i).click();
+      console.log(await p.textContent("#scope"));
+      await p.click("#practice");
+      await p.locator("#filter input").first().check();
+      await p.click("#apply");
+      await p.click("#play");
+      await p.click("#reveal");
+      await p.click("#next");
+    }
+    await p.locator("nav button").nth(2).click();
+    await p.click("#settings");
+    await p.selectOption("#analysis", "Include segments");
+    await p.click("#save");
+    await p.click("#add");
+    await p.click("#play");
+    await p.click("#reveal");
+    console.log(
+      await p.evaluate(() => {
+        let errs = [],
+          count = 0;
+        for (const c of catalog) {
+          try {
+            active = exercise(c, {
+              key: 1,
+              octave: 0,
+              inv: 0,
+              beats: 2,
+              pattern: "Ascending",
+            });
+            start(true);
+            if (active.hs) {
+              $("center").value = note(active.root);
+              $("mode").value = c.minor ? "minor" : "major";
+              tags = active.c.tags;
+              active.extras?.forEach((x, i) => ($("extra" + i).value = x));
+              active.hs.forEach((h, i) => ($("h" + i).value = h.label));
+            } else $("entry").value = active.answer;
+            finish(false);
+            if (
+              !$("score").querySelector("svg") ||
+              !$("feedback").textContent.includes("Correct")
+            )
+              throw Error("failed " + active.answer);
+            count++;
+          } catch (e) {
+            errs.push([c.name, e.message]);
+          }
+        }
+        if (errs.length) throw Error(JSON.stringify(errs.slice(0, 6)));
+        return count;
+      }),
+    );
+    await p.evaluate(() => {
+      function assert(x, msg) {
+        if (!x) throw Error(msg);
+      }
+      function load(name, id = "A4J", inv = 0) {
+        const c = catalog.find((c) => c.name === name && c.id === id);
+        active = exercise(c, {
+          key: 0,
+          octave: 0,
+          inv,
+          beats: 2,
+          pattern: "Ascending",
+        });
+        start(true);
+      }
+      function check(answer, expected = true) {
+        $("entry").value = answer;
+        finish(false);
+        assert(
+          $("feedback").textContent.includes("Correct") === expected,
+          answer,
+        );
+      }
+      load("6", "A3");
+      check("Am7/C");
+      load("maj9 · rootless", "A6");
+      check("Em7");
+      load("maj9 · rootless", "A6");
+      check("F7", false);
+      load("Lydian dominant", "B4J");
+      check("C Mixo#11");
+      load("7b9#11", "A5J");
+      document.querySelector(".chips button").click();
+      for (const x of ["7", "b9", "#11"])
+        Array.from(document.querySelectorAll(".builder button"))
+          .find((b) => b.textContent === pretty(x))
+          .click();
+      assert($("entry").value === "C7b9#11", "builder");
+      $("notation").selectedIndex = 1;
+      load("Substitute dominant", "C5J");
+      $("center").value = "C";
+      ["ii7", "subV7/I", "Imaj7"].forEach((x, i) => ($("h" + i).value = x));
+      tags = active.c.tags;
+      finish(false);
+      assert($("feedback").textContent.includes("Correct"), "numerals");
+    });
+    await p.setViewportSize({ width: 380, height: 840 });
+    await p.click("#next");
+    if (await p.evaluate(() => document.body.scrollWidth > innerWidth))
+      throw Error("Mobile overflow");
+    if (errors.length) throw Error(errors.join(" "));
+  } finally {
+    await b.close();
+  }
+})();

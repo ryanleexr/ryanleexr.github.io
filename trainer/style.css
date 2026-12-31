@@ -1,0 +1,444 @@
+* {
+  box-sizing: border-box;
+}
+:root {
+  --ink: #153e36;
+  --line: #d4dcd3;
+  --pale: #e6eee3;
+  --lime: #d4f69a;
+  --muted: #526962;
+}
+body {
+  background: #f8f8f3;
+  color: var(--ink);
+  font:
+    15px/1.5 system-ui,
+    sans-serif;
+  margin: 0;
+}
+main,
+header {
+  width: min(940px, 92%);
+  margin: auto;
+}
+header,
+.title,
+.between,
+nav,
+.actions,
+.transport,
+footer,
+.apply {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+header {
+  height: 74px;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+header a {
+  margin-right: auto;
+  color: inherit;
+  text-decoration: none;
+  font-weight: 650;
+}
+#stats {
+  margin-right: 10px;
+}
+.between,
+.title {
+  justify-content: space-between;
+}
+.title {
+  margin: 34px 0 23px;
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+h1,
+h2 {
+  font:
+    normal clamp(34px, 5.4vw, 56px)/1.12 Georgia,
+    serif;
+  letter-spacing: -0.045em;
+}
+h2 {
+  font-size: 30px;
+  letter-spacing: -0.025em;
+}
+h3 {
+  margin: 18px 0 6px;
+}
+button,
+select,
+input {
+  font: inherit;
+  color: inherit;
+  border: 1px solid var(--line);
+  background: white;
+  border-radius: 9px;
+  padding: 10px 14px;
+  min-width: 0;
+  max-width: 100%;
+}
+button,
+summary,
+select,
+input[type="checkbox"] {
+  cursor: pointer;
+}
+button {
+  font-weight: 550;
+  font-size: 14px;
+}
+button:hover,
+button.active {
+  background: var(--pale);
+  border-color: #69987a;
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.primary,
+.primary:hover,
+nav button.active,
+#fields button.active {
+  background: var(--ink);
+  color: white;
+  border-color: var(--ink);
+}
+.primary {
+  padding: 12px 23px;
+}
+nav {
+  gap: 5px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+nav button,
+.link {
+  background: none;
+  border-color: transparent;
+}
+nav button {
+  border-radius: 30px;
+  padding: 8px 16px;
+}
+.link {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+section {
+  padding: 26px 30px;
+  border-radius: 19px;
+  margin-bottom: 18px;
+  background: white;
+  border: 1px solid var(--line);
+}
+#player {
+  background: #123e34;
+  color: white;
+  border: 0;
+  position: relative;
+  overflow: hidden;
+  font-size: 14px;
+}
+#counter,
+#playHint,
+#player label {
+  color: #c4dbcd;
+  font-size: 13px;
+}
+#scope {
+  font-weight: 600;
+}
+.transport {
+  gap: 24px;
+  margin: 18px 0;
+}
+#play,
+#stop {
+  border-radius: 50%;
+  flex: none;
+  border: 0;
+  font-size: 24px;
+  width: 70px;
+  height: 70px;
+  background: var(--lime);
+  color: var(--ink);
+  padding: 0 0 0 4px;
+}
+#stop {
+  width: 42px;
+  height: 42px;
+  background: #31594e;
+  font-size: 16px;
+  color: white;
+  padding: 0;
+}
+#wave {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  height: 80px;
+  gap: 3px;
+  overflow: hidden;
+}
+#wave i {
+  flex: 1;
+  background: #749a84;
+  border-radius: 5px;
+  min-width: 1px;
+}
+#wave i.lit {
+  background: var(--lime);
+}
+#tempo {
+  width: 72px;
+  color: white;
+  background: #31594e;
+  padding: 4px 6px;
+  border: 0;
+}
+.actions {
+  margin-top: 24px;
+}
+#fields {
+  margin-top: 18px;
+}
+.row,
+.chips,
+.segment,
+.answers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  align-items: center;
+  margin: 9px 0;
+}
+.chips button {
+  min-width: 48px;
+  flex: 1;
+  padding: 10px 7px;
+}
+.row > input,
+.row > select {
+  flex: 1;
+  min-width: 125px;
+}
+small,
+p,
+footer {
+  color: var(--muted);
+}
+p {
+  margin: 12px 0;
+}
+footer {
+  font-size: 12px;
+  gap: 20px;
+  padding: 4px 0 30px;
+  flex-wrap: wrap;
+}
+footer span:last-child {
+  margin-left: auto;
+}
+dialog {
+  border: 0;
+  border-radius: 18px;
+  color: inherit;
+  padding: 24px;
+  width: min(650px, 96vw);
+  max-height: 88vh;
+}
+dialog::backdrop {
+  background: #0c2924a8;
+}
+details {
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+}
+summary {
+  font-weight: 600;
+}
+.apply {
+  position: sticky;
+  bottom: -24px;
+  background: white;
+  padding: 16px 0;
+}
+#library label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 4px 10px 4px 0;
+}
+input[type="checkbox"] {
+  accent-color: var(--ink);
+  width: 17px;
+  height: 17px;
+  vertical-align: middle;
+}
+#library strong {
+  display: block;
+  font-size: 13px;
+  margin-top: 9px;
+}
+#controls label,
+#advanced label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin: 12px 0;
+}
+dialog select {
+  max-width: 56%;
+}
+.answers label {
+  width: calc(25% - 6px);
+  font-size: 13px;
+}
+.answers input {
+  width: 100%;
+  font-size: 16px;
+}
+.segment select {
+  max-width: 100%;
+}
+#feedback strong,
+.ok {
+  color: #17704a;
+}
+.bad {
+  color: #a3422c;
+}
+#score {
+  overflow: auto;
+  margin: 14px 0;
+}
+#score svg {
+  display: block;
+}
+#score .playing {
+  fill: #d46625;
+}
+#detail button {
+  margin: 4px;
+}
+#detail li {
+  margin: 6px 0;
+}
+#detail {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 620px) {
+  header {
+    height: 62px;
+    gap: 4px;
+  }
+  header button {
+    padding: 8px;
+  }
+  .title {
+    align-items: start;
+    flex-direction: column;
+    margin: 20px 0 14px;
+  }
+  nav {
+    gap: 0;
+  }
+  nav button {
+    padding: 8px;
+    font-size: 13px;
+  }
+  section {
+    padding: 18px 15px;
+  }
+  .transport {
+    gap: 12px;
+  }
+  #play {
+    width: 56px;
+    height: 56px;
+  }
+  #wave {
+    gap: 1px;
+  }
+  .chips button {
+    min-width: 14%;
+  }
+  .answers label {
+    width: calc(50% - 4px);
+  }
+  h2 {
+    font-size: 25px;
+  }
+  .link {
+    padding: 5px;
+    white-space: nowrap;
+  }
+  footer span:last-child {
+    margin: 0;
+  }
+  dialog {
+    padding: 16px;
+  }
+}
+.piano {
+  overflow: auto;
+  margin: 12px 0;
+}
+.piano > div {
+  height: 104px;
+  position: relative;
+}
+#detail .piano button {
+  position: absolute;
+  top: 0;
+  width: 28px;
+  height: 98px;
+  margin: 0;
+  padding: 72px 0 2px;
+  border-radius: 0 0 4px 4px;
+  color: var(--muted);
+  font-size: 10px;
+}
+#detail .piano .black {
+  background: #1e3531;
+  width: 18px;
+  height: 60px;
+  z-index: 1;
+  border-color: #1e3531;
+  padding: 0;
+}
+#detail .piano .down {
+  background: var(--lime);
+  color: var(--ink);
+}
+#detail .piano .black.down {
+  background: #36845e;
+}
+#detail .piano button:hover {
+  background: #f3bf86;
+}
+.builder {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.builder button {
+  padding: 6px 11px;
+}
+#fields details {
+  margin-top: 12px;
+}
+#score svg {
+  min-width: 280px;
+}
