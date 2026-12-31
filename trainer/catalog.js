@@ -129,15 +129,22 @@ chordLevel(
   "Sixths & added tones",
   "6 m6 6/9 m6/9 add9 madd9 9sus4",
   "add11 madd11 add#11 13sus4 7susb9 maj9sus4 7sus2",
-  "6#11 m6add11 addb9 add2 add4 addb6 7susb13 13susb9",
+  "6#11 m6add11 addb9 addb6 7susb13 13susb9",
 );
 chordLevel("A4C", "Chromatic predominants", "N6 It+6 Ger+6", "Fr+6", "Swiss+6");
+quality("m9add13", "1 b3 5 b7 9 13");
+quality("ø7add11", "1 b3 b5 b7 11");
+quality("dim7add9", "1 b3 b5 bb7 9");
+quality("dim7add11", "1 b3 b5 bb7 11");
+
+quality("7add4", "1 3 4 5 b7");
+quality("maj9#5#11", "1 3 #5 7 9 #11");
 chordLevel(
   "A4J",
   "Jazz extensions",
-  "maj9 maj13 maj7#11 m9 m11 m13 9 13",
-  "maj9#11 maj13#11 maj9#5 mMaj9 m7b13 11 9#11 13#11 7#11 9b13 ø9",
-  "maj7#5#11 maj7#9 maj9b13 m7b9 m11b13 m7#11 mMaj11 mMaj13 mMaj9#11 ø7b9 ø7b13 ø11",
+  "maj9 maj13 maj7#11 m9 m11 m13 9 13 ø11",
+  "maj9#11 maj13#11 maj9#5 mMaj9 m7b13 11 9#11 13#11 7#11 9b13 ø9 7add4",
+  "maj7#5#11 maj7#9 maj9b13 m7b9 m11b13 m7#11 mMaj11 mMaj13 mMaj9#11 ø7b9 ø7b13 dim7add9 dim7add11 maj9#5#11",
 );
 chordLevel(
   "A5C",
@@ -166,12 +173,12 @@ function variants(id, title, ...groups) {
     ),
   );
 }
-chordLevel("A6", "Shells & rootless", "shell7 shellm7 shellMaj7");
+
 variants(
   "A6",
   "Shells & rootless",
   "maj9:rootless m9:rootless 13:rootless",
-  "13b9:rootless 7#9b13:rootless ø9:rootless 9:guides",
+  "13b9:rootless 7#9b13:rootless ø9:rootless 7:guides",
   "13#11:rootless 13sus4:rootless mMaj9:rootless 7b9:rootless",
 );
 chordLevel("A7", "Modern voicings", "SoWhat", "Barron");
@@ -304,20 +311,6 @@ for (const [track, id, title] of [
     ),
   );
 }
-quality("m9add13", "1 b3 5 b7 9 13");
-quality("ø7add11", "1 b3 b5 b7 11");
-quality("dim7add9", "1 b3 b5 bb7 9");
-quality("dim7add11", "1 b3 b5 bb7 11");
-quality("dim7add13", "1 b3 b5 bb7 13");
-quality("7add4", "1 3 4 5 b7");
-quality("maj9#5#11", "1 3 #5 7 9 #11");
-chordLevel(
-  "A4J",
-  "Jazz extensions",
-  "ø7add11",
-  "m9add13 7add4",
-  "dim7add9 dim7add11 dim7add13 maj9#5#11",
-);
 variants(
   "A6",
   "Shells & rootless",
@@ -404,3 +397,16 @@ for (const [parent, list] of [
     });
   });
 }
+
+// Legacy practice links point at the retained family, even across levels.
+const mergedEntries = new Map([
+  ["A3:add2", "A3:add9"],
+  ["A3:add4", "A3:add11"],
+  ["A4J:m9add13", "A4J:m13"],
+  ["A4J:ø7add11", "A4J:ø11"],
+  ["A4J:dim7add13", "A2:dim7"],
+  ["A6:shell7", "A6:7 · no5"],
+  ["A6:shellm7", "A6:m7 · no5"],
+  ["A6:shellMaj7", "A6:maj7 · no5"],
+  ["A6:9 · guides", "A6:7 · guides"],
+]);

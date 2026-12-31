@@ -248,11 +248,16 @@ function basicProgressionToken(token) {
 function exercise(c, opt) {
   const r = 48 + opt.key + opt.octave * 12;
   if (c.symbol) {
-    const h = chord(c.symbol, r, c.style, opt.inv, opt.spread);
+    const h = voicedExercise(c, r, opt);
     h.context = chordContext(h);
     h.comparison = comparisonFor(h);
-    if (h.context && !h.style)
+    if (h.context && (!h.style || h.style === "rootless"))
       h.tip = "Degrees " + qualities[h.symbol].ds.join(" · ") + ".";
+    if (h.omitted.length)
+      h.tip +=
+        " Omitted · " +
+        h.omitted.map((d) => (d === "1" ? "root" : d)).join(", ") +
+        ".";
     return {
       kind: "Chord",
       c,
@@ -703,7 +708,7 @@ function comparisonFor(h) {
     quintal: "6/9",
     "whole-tone": "9",
     Tristan: "dim7",
-    dim7add13: "dim",
+
     cluster: "diatonic-cluster",
     "diatonic-cluster": "cluster",
     SoWhat: "quartal",
@@ -970,4 +975,73 @@ function leadVoices(hs, octave, rootless) {
   }
   const best = paths.reduce((a, b) => (a.cost <= b.cost ? a : b));
   hs.forEach((h, i) => (h.ns = best.notes[i]));
+}
+
+// Optional degrees never include a named alteration or the top extension.
+function optionalDegrees(q) {
+  const ds = q.ds;
+  const seventh = ds.includes("7") || ds.includes("b7");
+  const optional = [];
+  if (ds.includes("5") && (seventh || ds.includes("#11") || ds.includes("b6")))
+    optional.push("5");
+  if (ds.includes("9") && (ds.includes("11") || ds.includes("13")) && seventh)
+    optional.push("9");
+  if (ds.includes("11") && ds.includes("13")) optional.push("11");
+  return optional;
+}
+function voicedExercise(c, r, opt) {
+  const q = qualities[c.symbol];
+  const flexible = !c.style && ["A1", "A2", "A3", "A4J", "A5J"].includes(c.id);
+  const rootless = flexible && opt.chordMode === "Rootless" && q.ds.length >= 4;
+  const h = chord(c.symbol, r, c.style, opt.inv, opt.spread);
+  if (flexible && opt.chordMode && opt.chordMode !== "Complete") {
+    const omit = optionalDegrees(q).filter(
+      (d) => Math.random() < (d === "5" ? 0.62 : 0.45),
+    );
+    if (rootless) omit.push("1");
+    // Keep at least three voices when possible, and the guide-tone pair
+    // for rootless seventh chords.
+    const remove = omit.map((d) => mod(semitone(d)));
+    h.ns = h.ns.filter((n) => !remove.includes(mod(n - r)));
+    if (rootless) h.style = "rootless";
+    if (
+      ["add9", "add11"].includes(c.symbol) &&
+      !opt.inv &&
+      Math.random() < 0.5
+    ) {
+      const n = r + q.notes.at(-1);
+      h.ns = sorted(h.ns.map((x) => (x === n || x === n + 12 ? n - 12 : x)));
+    }
+  }
+  h.omitted = q.ds.filter(
+    (d) => !h.ns.some((n) => mod(n - r) === mod(semitone(d))),
+  );
+  return h;
+}
+
+// Check actual pitch classes against the candidate's own omission policy.
+// This is deliberately asymmetric: m13 can lack 11, but m9add13 cannot
+// account for an audible 11. Retain chord quality and all named alterations.
+function compatibleSymbols(h) {
+  const actual = new Set(h.ns.map((n) => mod(n - h.root)));
+  const labels = [];
+  for (const q of Object.values(qualities)) {
+    if (
+      /shell|N6|\+6|Tristan|Barron|SoWhat|cluster|quartal|quintal|split/.test(
+        q.symbol,
+      )
+    )
+      continue;
+    const optional = optionalDegrees(q);
+    if (!actual.has(0)) optional.push("1");
+    const notes = q.notes.map(mod);
+    if ([...actual].some((n) => !notes.includes(n))) continue;
+    const missing = q.ds.filter((d, i) => !actual.has(notes[i]));
+    if (!missing.every((d) => optional.includes(d))) continue;
+    const label =
+      note(h.root) +
+      (q.symbol === "maj" ? "" : q.symbol === "whole-tone" ? "9#5" : q.symbol);
+    labels.push(label);
+  }
+  return unique(labels);
 }

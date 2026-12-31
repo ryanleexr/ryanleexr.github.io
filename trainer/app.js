@@ -42,6 +42,14 @@ function setting(id, label, items, advanced = false) {
   );
 }
 setting("key", "Root / center", ["Random", ...names]);
+setting("chordMode", "Chord voicing", ["Complete", "Practical", "Rootless"]);
+$("chordMode").value = "Practical";
+$("chordMode")
+  .closest("label")
+  .insertAdjacentHTML(
+    "afterend",
+    "<small>Isolated chords only. Practical varies optional fifths, ninths and elevenths. Rootless also drops the root on four-note and larger chords. Triads and dedicated voicing drills keep their structure.</small>",
+  );
 setting("beats", "Beats per chord", [2, 1, 4, 0.5]);
 setting("sound", "Sound", ["Keys", "Triangle", "Pure"]);
 setting("pattern", "Scale pattern", [
@@ -208,7 +216,15 @@ $("practice").onclick = () => {
                         '<label><input type="checkbox" data-index="' +
                         c.index +
                         '">' +
-                        pretty(c.symbol ? chordNotation(c.name) : c.name) +
+                        pretty(
+                          c.style === "guides"
+                            ? "Dominant guide tones"
+                            : c.style === "no5"
+                              ? c.symbol + " · shell (no 5)"
+                              : c.symbol
+                                ? chordNotation(c.name)
+                                : c.name,
+                        ) +
                         "</label>",
                     )
                     .join("")
@@ -271,6 +287,7 @@ function start(retry = false) {
       choices.length > 1 ? choices.filter((c) => c !== active?.c) : choices,
     );
     active = exercise(c, {
+      chordMode: $("chordMode").value,
       voicing: $("voicing").selectedIndex,
       extensions: $("extensions").value,
       key: $("key").selectedIndex
@@ -298,7 +315,10 @@ function start(retry = false) {
         pair[1].beats = length * (1 - fraction);
       }
     }
-    if ($("anchor").selectedIndex && ["rootless", "guides"].includes(c.style)) {
+    if (
+      $("anchor").selectedIndex &&
+      ["rootless", "guides"].includes(active.h?.style)
+    ) {
       const r = active.h.root;
       if ($("anchor").selectedIndex === 1)
         active.events.unshift({ ns: [r - 12], beats: 1 });
@@ -320,13 +340,18 @@ function start(retry = false) {
     ids.length === 1
       ? ids[0] + " · " + active.c.title
       : "Custom practice · " + ids.length + " levels";
+  if (
+    active.h &&
+    !active.c.style &&
+    ["A1", "A2", "A3", "A4J", "A5J"].includes(active.c.id)
+  )
+    $("scope").textContent += " · " + $("chordMode").value;
   $("counter").textContent = "Exercise " + String(round).padStart(2, "0");
   $("solution").hidden = true;
   $("response").hidden = false;
   $("play").disabled = false;
   $("playHint").textContent =
-    active.c.style &&
-    ["rootless", "guides"].includes(active.c.style) &&
+    ["rootless", "guides"].includes(active.h?.style) &&
     $("anchor").selectedIndex
       ? "Identify the last voicing"
       : "Space to play";
@@ -561,7 +586,7 @@ function normalize(s) {
     .replace(/(^| over )([A-G][#b]?)o(?=\d|maj|add|$|\/| over )/gi, "$1$2dim")
     .replace(/ø7?(?!\d)/g, "m7b5")
     .replace(/−|^([A-G][b#]?)-/g, "$1m")
-    .replace(/([A-G][b#]?)M(?=\d|$)/g, "$1maj")
+    .replace(/M(?=\d|$|[(/]| over )/g, "maj")
 
     .replace(/major$/i, "maj")
     .replace(/minor$/i, "m")
@@ -596,6 +621,7 @@ function romanNorm(value) {
       .replaceAll("dim", "°")
       .replace(/([iv])o(?=\d|maj|add|$|\/)/gi, "$1°")
       .replaceAll("Δ", "maj")
+      .replace(/M(?=\d|$|[(/])/g, "maj")
       .replace(/\s/g, ""),
   );
 }
@@ -660,7 +686,13 @@ function finish(reveal) {
     const results = a.hs.map((h, i) =>
       chordAnswer(
         $("h" + i).value,
-        [h.label, ...(h.symbol.endsWith("+6") ? [h.symbol] : [])],
+        [
+          h.label,
+          ...(!h.label.match(/\/[A-G]/) && !h.symbol.endsWith("+6")
+            ? compatibleSymbols(h)
+            : []),
+          ...(h.symbol.endsWith("+6") ? [h.symbol] : []),
+        ],
         a.root,
         [numerals[i], funcs[i]],
       ),
@@ -790,7 +822,11 @@ function finish(reveal) {
     const alternativesList = a.alts.filter(
       (x) => x.rank === 0 || ["rootless", "guides"].includes(h.style),
     );
-    const valid = [a.answer, ...alternativesList.map((x) => x.label)];
+    const valid = unique([
+      a.answer,
+      ...compatibleSymbols(h),
+      ...alternativesList.map((x) => x.label),
+    ]);
     for (const label of [...valid]) {
       const bass = note(h.ns[0]);
       if (
@@ -857,7 +893,25 @@ function finish(reveal) {
     }
     if (h.style === "guides")
       valid.push(note(h.root) + "7", note(h.root + 6) + "7");
-    ok = chordAnswer($("entry").value, valid, $("reference").selectedIndex);
+    const typed = $("entry").value;
+    const reference = $("reference").selectedIndex;
+    const omitted = [];
+    const clean = typed
+      .replace(/(?:no|omit)\s*(1[13]|[159])(?!\d)/gi, (_, n) => {
+        omitted.push(n);
+        return "";
+      })
+      .replace(/\(\s*\)/g, "");
+    ok = chordAnswer(clean, valid, reference);
+    if (ok && omitted.length) {
+      const absolute = romanChord(clean, reference) || clean;
+      const root = /^[A-G]/i.test(absolute)
+        ? parseNote(absolute.replaceAll("♭", "b").replaceAll("♯", "#"))[0]
+        : h.root;
+      ok = omitted.every(
+        (d) => !h.ns.some((n) => mod(n - root) === mod(semitone(d))),
+      );
+    }
     if ($("pitches")) {
       const values = $("pitches")
         .value.trim()
@@ -1125,10 +1179,17 @@ function loadPracticeLink() {
     const selectedTiers = (p.get("tiers") || "core,extended")
       .toLowerCase()
       .split(",");
+    const legacy = new Set(
+      p
+        .getAll("include")
+        .filter((k) => mergedEntries.has(k))
+        .map((k) => mergedEntries.get(k)),
+    );
     const include = new Set(p.getAll("include")),
       exclude = new Set(p.getAll("exclude"));
     const selected = subset().filter((c) => {
       const key = c.id + ":" + c.name;
+      if (legacy.has(key) && !exclude.has(key)) return true;
       return (
         levels.includes(c.id) &&
         (selectedTiers.includes("all") ||

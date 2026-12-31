@@ -36,6 +36,20 @@ for(const c of catalog){
  }
  }
 }
+for(const c of catalog.filter(x=>x.symbol&&!x.style&&["A1","A2","A3","A4J","A5J"].includes(x.id))){
+ for(const mode of ["Complete","Practical","Rootless"]){
+ for(const key of [0,3,6,11]){
+ const q=qualities[c.symbol]
+ const h=voicedExercise(c,48+key,{chordMode:mode,inv:key%3,spread:key%2})
+ assert(h.ns.length>=2,c.name)
+ if(mode==="Complete")assert.equal(h.omitted.length,0)
+ const rootless=mode==="Rootless"&&q.ds.length>=4
+ assert.equal(h.omitted.includes("1"),rootless,c.name)
+ assert(h.omitted.every(d=>d==="1"||optionalDegrees(q).includes(d)),c.name)
+ assert(compatibleSymbols(h).includes(h.label),h.label+" "+h.ns)
+ }
+ }
+}
 for(const q of Object.values(qualities))if(q.ds.includes('b9')||q.ds.includes('#9'))assert(!q.ds.includes('9'),q.symbol)
 assert.equal(scales['Altered'].notes.join(),'0,1,3,4,6,8,10')
 assert.equal(scales['Lydian dominant'].notes.join(),'0,2,4,6,7,9,10')

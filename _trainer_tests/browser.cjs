@@ -89,6 +89,24 @@ const { chromium } = require("playwright");
     });
     await p.locator("[data-example]").first().click();
     const base = p.url();
+    await p.goto(
+      base +
+        "?level=A4J&tiers=extended&include=A4J%3Am9add13&chordMode=Rootless&anchor=Play+root+first",
+    );
+    await p.evaluate(() => {
+      if (
+        active.h.symbol !== "m13" ||
+        !active.h.omitted.includes("1") ||
+        active.events.length !== 2
+      )
+        throw Error("legacy practice link and anchor");
+      if (!practiceLink().includes("chordMode=Rootless"))
+        throw Error("mode link");
+    });
+    await p.goto(base + "?level=A4J&include=A4J%3Am13&chordMode=Complete");
+    await p.evaluate(() => {
+      if (active.h.ns.length !== 7) throw Error("complete voicing");
+    });
     for (const mode of ["Off", "As written"]) {
       await p.goto(
         base +
@@ -340,6 +358,44 @@ const { chromium } = require("playwright");
       assert($("entry").value === "C+7", "augmented menu");
       check("C+7");
       assert($("feedback").textContent.includes("C+7"), "augmented feedback");
+      for (const [answer, symbol] of [
+        ["CM", "C"],
+        ["CM7", "Cmaj7"],
+        ["C#M9", "C#maj9"],
+        ["CmM7", "CmMaj7"],
+        ["CM13#11", "Cmaj13#11"],
+        ["C+M7", "C+maj7"],
+        ["IM7", "Cmaj7"],
+      ])
+        assert(chordAnswer(answer, [symbol], 0), answer);
+      assert(!matches("Cm7", ["CM7"]), "minor case");
+      const omit = (symbol, ds, typed, expected = true) => {
+        const c = catalog.find((x) => !x.style && x.symbol === symbol);
+        active = exercise(c, {
+          key: 0,
+          octave: 0,
+          inv: 0,
+          beats: 2,
+          chordMode: "Complete",
+        });
+        active.h.ns = active.h.ns.filter((n) => !ds.includes(mod(n)));
+        active.events[0].ns = active.h.ns;
+        active.alts = alternatives(active.h);
+        start(true);
+        check(typed, expected);
+      };
+      omit("7#11", [7], "C7b5");
+      omit("7#11", [], "C7b5", false);
+      omit("7b5", [], "C7#11");
+      omit("7#9b13", [7], "C+7#9");
+      omit("7#9b13", [], "C+7#9", false);
+      omit("maj7#11", [7], "CM7b5");
+      omit("m13", [5], "Cm9add13");
+      omit("m13", [5], "Cm13(no11)");
+      omit("m13", [], "Cm13(no11)", false);
+      omit("m13", [], "Cm9add13", false);
+      omit("ø11", [2], "Cø7add11");
+      omit("m13", [5, 7], "Cm9add13");
       load("6", "A3");
       check("Am7/C");
       load("maj9 · rootless", "A6");
