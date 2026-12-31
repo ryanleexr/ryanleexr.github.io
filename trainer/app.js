@@ -960,4 +960,84 @@ document.addEventListener("keydown", (e) => {
     answered ? start() : finish(false);
   }
 });
+const initialSettings = snapshot();
+function practiceLink() {
+  const url = new URL(location.pathname, location.href);
+  const p = url.searchParams;
+  const selected = sets[track];
+  const levels = unique([...selected].map((c) => c.id));
+  p.set("level", levels.join(","));
+  // Use names for custom subsets so catalog reordering won't change a link.
+  const available = subset().filter((c) => levels.includes(c.id));
+  const selectedTiers = unique([...selected].map((c) => c.tier)).sort();
+  const tierNames = selectedTiers.map((i) => tiers[i].toLowerCase()).join(",");
+  if (tierNames !== "core,extended") p.set("tiers", tierNames);
+  const eligible = available.filter((c) => selectedTiers.includes(c.tier));
+  const missing = eligible.filter((c) => !selected.has(c));
+  const include = missing.length > selected.size;
+  for (const c of include ? selected : missing)
+    p.append(include ? "include" : "exclude", c.id + ":" + c.name);
+  for (const [id, value] of Object.entries(saved))
+    if (value !== initialSettings[id]) p.set(id, value);
+  if (
+    $("tempo").value !== "96" &&
+    $("tempo").value &&
+    $("tempo").validity.valid
+  )
+    p.set("bpm", $("tempo").value);
+  return url.href;
+}
+function loadPracticeLink() {
+  const p = new URLSearchParams(location.search);
+  const levels = (p.get("level") || "").toUpperCase().split(",");
+  const first = catalog.find((c) => c.id === levels[0]);
+  if (first) {
+    track = tracks.indexOf(first.track);
+    const selectedTiers = (p.get("tiers") || "core,extended")
+      .toLowerCase()
+      .split(",");
+    const include = new Set(p.getAll("include")),
+      exclude = new Set(p.getAll("exclude"));
+    const selected = subset().filter((c) => {
+      const key = c.id + ":" + c.name;
+      return (
+        levels.includes(c.id) &&
+        (selectedTiers.includes("all") ||
+          selectedTiers.includes(tiers[c.tier].toLowerCase())) &&
+        (!include.size || include.has(key)) &&
+        !exclude.has(key)
+      );
+    });
+    if (selected.length) sets[track] = new Set(selected);
+  }
+  for (const el of controls) {
+    const value = p.get(el.id);
+    if (value === null) continue;
+    const options = Array.from(el.options);
+    const match =
+      options.find((o) => o.value === value) ||
+      options.find((o) => o.value.toLowerCase() === value.toLowerCase());
+    if (match) el.value = match.value;
+  }
+  const bpm = Number(p.get("bpm"));
+  if (Number.isInteger(bpm) && bpm >= 30 && bpm <= 300) $("tempo").value = bpm;
+  if (!pool(sets[track]).length) $("length").value = "Any";
+  saved = snapshot();
+}
+let shareTimeout;
+$("share").onclick = async () => {
+  const link = practiceLink();
+  try {
+    await navigator.clipboard.writeText(link);
+    $("share").textContent = "Link copied";
+    clearTimeout(shareTimeout);
+    shareTimeout = setTimeout(
+      () => ($("share").textContent = "Copy practice link"),
+      2000,
+    );
+  } catch {
+    window.prompt("Copy this practice link", link);
+  }
+};
+loadPracticeLink();
 start();

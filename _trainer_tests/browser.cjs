@@ -88,6 +88,36 @@ const { chromium } = require("playwright");
         throw Error(labels.join());
     });
     await p.locator("[data-example]").first().click();
+    const base = p.url();
+    await p.goto(base + "?level=A5J&tiers=core&bpm=80&key=F%23&spread=Close");
+    const custom = await p.evaluate(() => {
+      if (
+        active.c.id !== "A5J" ||
+        active.c.tier !== 0 ||
+        $("tempo").value !== "80" ||
+        saved.key !== "F#" ||
+        saved.spread !== "Close"
+      )
+        throw Error("link defaults");
+      sets[0] = new Set(
+        catalog.filter((c) => ["aug", "7#9#5"].includes(c.symbol) && !c.style),
+      );
+      return practiceLink();
+    });
+    await p.goto(custom);
+    await p.evaluate(() => {
+      if (
+        sets[0].size !== 2 ||
+        ![...sets[0]].every((c) => ["aug", "7#9#5"].includes(c.symbol))
+      )
+        throw Error("custom link");
+    });
+    await p.goto(base + "?level=C5J&length=8&bpm=-10");
+    await p.evaluate(() => {
+      if (track !== 2 || !active.hs || $("tempo").value !== "96")
+        throw Error("link fallback");
+    });
+    await p.goto(base);
     for (let i = 0; i < 4; i++) {
       await p.locator("nav button").nth(i).click();
       console.log(await p.textContent("#scope"));
