@@ -175,7 +175,7 @@ $("practice").onclick = () => {
                         '<label><input type="checkbox" data-index="' +
                         c.index +
                         '">' +
-                        pretty(c.name) +
+                        pretty(c.symbol ? chordNotation(c.name) : c.name) +
                         "</label>",
                     )
                     .join("")
@@ -328,7 +328,7 @@ function start(retry = false) {
       f.insertAdjacentHTML(
         "afterbegin",
         "<p>One chord differs from this chart. Enter what you hear.</p><b>" +
-          active.comparison.join(" → ") +
+          active.comparison.map(chordNotation).join(" → ") +
           "</b>",
       );
     if (active.extras?.length) {
@@ -379,7 +379,9 @@ function start(retry = false) {
       '">' +
       select("quality", [
         "Choose " + (active.h ? "quality" : "scale") + "…",
-        ...(active.h ? symbols : unique(enabled.flatMap(scaleChoices)).sort()),
+        ...(active.h
+          ? symbols.map(chordNotation)
+          : unique(enabled.flatMap(scaleChoices)).sort()),
       ]) +
       "</div><small>" +
       (active.h
@@ -397,12 +399,10 @@ function start(retry = false) {
         const prefix = symbol.slice(0, symbol.length - suffix.length);
         const base = qualities[prefix] ? prefix : symbol;
         if (!groups.has(base)) groups.set(base, []);
-        groups
-          .get(base)
-          .push({
-            symbol,
-            tones: symbol.slice(base.length).match(/b9|#9|#11|b13/g) || [],
-          });
+        groups.get(base).push({
+          symbol,
+          tones: symbol.slice(base.length).match(/b9|#9|#11|b13/g) || [],
+        });
       }
       function renderChoices(base, selected = []) {
         const variants = groups.get(base);
@@ -411,7 +411,7 @@ function start(retry = false) {
         );
         const exact = matches.find((v) => v.tones.length === selected.length);
         $("quality").selectedIndex = 0;
-        if (exact) $("quality").value = exact.symbol;
+        if (exact) $("quality").value = chordNotation(exact.symbol);
         update();
         $("alter").replaceChildren();
         for (const tone of unique(matches.flatMap((v) => v.tones))) {
@@ -430,7 +430,7 @@ function start(retry = false) {
       for (const [base, variants] of groups) {
         const b = document.createElement("button");
         b.textContent = pretty(
-          variants.length === 1 ? variants[0].symbol : base,
+          chordNotation(variants.length === 1 ? variants[0].symbol : base),
         );
         b.onclick = () => {
           for (const other of $("base").children)
@@ -521,7 +521,7 @@ function normalize(s) {
     .replace(/ø7?(?!\d)/g, "m7b5")
     .replace(/−|^([A-G][b#]?)-/g, "$1m")
     .replace(/([A-G][b#]?)M(?=\d|$)/g, "$1maj")
-    .replace(/([A-G][b#]?)\+$/g, "$1aug")
+
     .replace(/major$/i, "maj")
     .replace(/minor$/i, "m")
     .replace(/min(?=\d)/gi, "m")
@@ -531,6 +531,9 @@ function normalize(s) {
     )
     .toLowerCase()
     .replace(/[\s(),]/g, "")
+    .replace(/(maj7|maj9|7b9|7#9|7|9)(?:#5|aug|\+)/g, "+$1")
+    .replace(/aug(?![a-z])/g, "+")
+    .replace(/m#5/g, "m+")
     .replace(/^([a-g][#b]?)maj$/, "$1")
     .replace("mixolydian#11", "lydiandominant")
     .replace("mixo#11", "lydiandominant")
@@ -551,7 +554,7 @@ function finish(reveal) {
     const funcs = functional(a.hs, a.root);
     const numerals = a.hs.map((h) => numeral(h, a.root));
     const romanNorm = (s) =>
-      s
+      chordNotation(s.replaceAll("♯", "#"))
         .trim()
         .replaceAll("♭", "b")
         .replaceAll("♯", "#")
@@ -592,7 +595,7 @@ function finish(reveal) {
             '">' +
             (i + 1) +
             " · " +
-            pretty(h.label) +
+            pretty(chordNotation(h.label)) +
             "</button>",
         )
         .join("") +
@@ -643,7 +646,7 @@ function finish(reveal) {
           '<p class="' +
           (reveal ? "" : same ? "ok" : "bad") +
           '">' +
-          a.hs[i].label +
+          chordNotation(a.hs[i].label) +
           " · " +
           (a.c.task === "scales"
             ? x + " · " + scaleExplanation(x, a.hs[i].root, scales[x].context)
@@ -651,11 +654,14 @@ function finish(reveal) {
           "</p>";
       });
     }
-    info += "<p>Global numerals · " + numerals.join(" → ") + "</p>";
+    info +=
+      "<p>Global numerals · " +
+      numerals.map(chordNotation).join(" → ") +
+      "</p>";
     if (funcs.some(Boolean))
       info +=
         "<p>Local readings · " +
-        funcs.map((v, i) => v || numerals[i]).join(" → ") +
+        funcs.map((v, i) => chordNotation(v || numerals[i])).join(" → ") +
         "</p>";
     if ($("analysis").selectedIndex && !reveal)
       info +=
@@ -779,7 +785,7 @@ function finish(reveal) {
           '<button id="compare">▶ ' +
           pretty(h.context.label) +
           " → " +
-          pretty(a.answer) +
+          pretty(a.h ? chordNotation(a.answer) : a.answer) +
           "</button>";
       for (const name of h.context.fits)
         info +=
@@ -797,12 +803,15 @@ function finish(reveal) {
     ].entries()) {
       const labels = a.alts
         .filter((x) => x.rank === rank)
-        .map((x) => pretty(x.label));
+        .map((x) => pretty(chordNotation(x.label)));
       if (labels.length)
         info += "<p>" + title + " · " + labels.join(", ") + "</p>";
     }
     if (valid.length > 1)
-      info += "<small>Accepted here · " + unique(valid).join(", ") + "</small>";
+      info +=
+        "<small>Accepted here · " +
+        unique(valid.map(chordNotation)).join(", ") +
+        "</small>";
   } else {
     const readings = [a.name, ...a.same].map((n) => note(a.root) + " " + n);
     if (
@@ -854,7 +863,7 @@ function finish(reveal) {
     " · " +
     tiers[a.c.tier] +
     "</small><h2>" +
-    pretty(a.answer) +
+    pretty(a.h ? chordNotation(a.answer) : a.answer) +
     "</h2>";
   if (!reveal) {
     const p = document.createElement("p");

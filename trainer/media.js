@@ -115,7 +115,8 @@ function staff(events) {
       .map((e) => {
         const ns = unique(e.ns.filter((n) => n < 60 === bass));
         const notes = ns.map((n) => abcNote(n, e.spelling));
-        const caption = !bass && e.caption ? '"' + e.caption + '"' : "";
+        const caption =
+          !bass && e.caption ? '"' + chordNotation(e.caption) + '"' : "";
         return (
           caption +
           (notes.length > 1 ? "[" + notes.join("") + "]" : notes[0] || "x") +

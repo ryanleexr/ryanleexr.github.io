@@ -165,6 +165,24 @@ const { chromium } = require("playwright");
           answer,
         );
       }
+      for (const [raw, display] of [
+        ["aug", "+"],
+        ["7#5", "+7"],
+        ["maj7#5", "+maj7"],
+        ["7b9#5", "+7b9"],
+        ["maj9#5#11", "+maj9#11"],
+      ]) {
+        assert(chordNotation(raw) === display, raw);
+        assert(matches("C" + display, ["C" + raw]), display);
+      }
+      assert(matches("C7+", ["C7#5"]), "suffix");
+      assert(!matches("C7", ["C+7"]), "plain dominant");
+      load("7#5", "A2");
+      $("quality").value = "+7";
+      document.querySelector(".chips button").click();
+      assert($("entry").value === "C+7", "augmented menu");
+      check("C+7");
+      assert($("feedback").textContent.includes("C+7"), "augmented feedback");
       load("6", "A3");
       check("Am7/C");
       load("maj9 · rootless", "A6");

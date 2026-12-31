@@ -194,7 +194,9 @@ function scaleExplanation(name, root, tip) {
       let intervals = examples[symbol] ?? qualities[symbol].notes;
       if (name === "Altered" || name === "Prometheus")
         intervals = intervals.filter((n) => n !== 7);
-      const label = pretty(note(bass) + (symbol === "maj" ? "" : symbol));
+      const label = pretty(
+        chordNotation(note(bass) + (symbol === "maj" ? "" : symbol)),
+      );
       return (
         '<button class="example" data-example="' +
         intervals.map((n) => bass + n).join(",") +

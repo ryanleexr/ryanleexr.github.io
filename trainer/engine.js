@@ -639,3 +639,11 @@ function scaleChoices(c) {
     "Mixolydian b6",
   ];
 }
+
+// Keep interval and scale spellings separate from chord-symbol typography.
+function chordNotation(value) {
+  return value
+    .replace(/m\(#5\)/g, "m+")
+    .replace(/aug(?![a-z])/g, "+")
+    .replace(/(maj7|maj9|7b9|7#9|7|9)#5/g, "+$1");
+}
