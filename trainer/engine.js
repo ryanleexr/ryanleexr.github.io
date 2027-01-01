@@ -278,7 +278,7 @@ function exercise(c, opt) {
       const parts = [
         [5, 12, 21],
         [4, 12, 19],
-        [2, 11, 17],
+        [2, 7, 11, 17],
         [0, 7, 16],
       ];
       hs.forEach((h, i) => (h.ns = parts[i].map((n) => r + n)));
@@ -286,7 +286,7 @@ function exercise(c, opt) {
       const tier = ["As written", "Core", "Extended", "Specialist"].indexOf(
         mode,
       );
-      if (tier > 0) addProgressionColors(c, hs, r, tier);
+      if (tier > 0) addProgressionColors(c, hs, r, tier, opt.tensions);
     }
     const smooth = opt.voicing !== 0;
     if (smooth && c.name !== "Prinner") {
@@ -503,7 +503,7 @@ function integrated(c, hs, beats, smooth, octave) {
         caption: j ? "" : h.label,
       }),
     );
-    captions.push(name + " · " + scales[name].context);
+    captions.push(scaleDisplayName(name) + " · " + scales[name].context);
   });
   return { events, extras, comparison, captions };
 }
@@ -548,7 +548,8 @@ function functional(hs, base) {
       const f = distance === 7 ? "V" : distance === 1 ? "subV" : "♭VII";
       return f + h.symbol + "/" + to;
     }
-    if (distance === 11 && h.symbol.startsWith("dim")) return "vii°7/" + to;
+    if (distance === 11 && h.symbol.startsWith("dim"))
+      return "vii" + h.symbol.replace(/^dim/, "°") + "/" + to;
     return "";
   });
 }
@@ -690,7 +691,7 @@ function chordContext(h) {
         " Scale " +
         (fits.length === 1 ? "option" : "options") +
         " · " +
-        fits.map((n) => r + " " + n).join(" or ") +
+        fits.map((n) => r + " " + scaleDisplayName(n)).join(" or ") +
         ".";
     else
       description +=
@@ -819,7 +820,7 @@ function comparisonFor(h) {
 }
 
 // Each row gives a local scale and increasingly colorful realizations.
-// Existing tensions must survive and every new pitch must belong to the scale.
+// Preserve structural degrees while selecting tensions from the local scale.
 function progressionPalette(c, hs, i, home) {
   const h = hs[i],
     next = hs[i + 1],
@@ -828,45 +829,114 @@ function progressionPalette(c, hs, i, home) {
   const minorTarget = next && /^m(?!aj)/.test(next.symbol);
   const jazz = ["C4J", "C5J", "C7", "C8"].includes(c.id);
   const s = h.symbol;
-  if (/\/[A-G]/.test(h.label) || /\+6|dim|quartal|#5/.test(s)) return;
+  if (/\/[A-G]/.test(h.label) || /\+6|quartal|#5/.test(s)) return;
+  if (s === "dim7" && !/pivot/i.test(c.name))
+    return [
+      "Whole-half diminished",
+      "diminished seventh",
+      [],
+      ["dim7add9", "dim7add11"],
+      "dim7add9add11",
+    ];
+  if (s.startsWith("dim")) return;
   if (s === "m7b5" && c.name === "Applied half-diminished")
-    return ["Locrian", "applied leading tone", "ø7b9", "ø7add11", "ø7add11"];
+    return ["Locrian", "applied leading tone", [], ["ø7add11"], ["ø7b9"]];
   if (s === "m7b5")
-    return ["Locrian ♮2", "minor predominant", "ø9", "ø11", "ø11"];
+    return [
+      "Locrian ♮2",
+      "minor predominant",
+      [],
+      ["ø9", "ø7add11", "ø11"],
+      ["ø7b13"],
+    ];
   if (s === "mMaj7")
-    return ["Melodic minor", "minor tonic", "mMaj9", "mMaj11", "mMaj13"];
-  if (s === "m6")
-    return ["Melodic minor", "minor sixth", "m6/9", "m6/9", "m6/9"];
-  if (s === "6") return ["Ionian", "major sixth", "6/9", "6/9", "6/9"];
-  if (s === "7sus4")
-    return ["Mixolydian", "suspended dominant", "9sus4", "13sus4", "13sus4"];
+    return [
+      "Melodic minor",
+      "minor tonic",
+      "mMaj9",
+      ["mMaj11", "mMaj13"],
+      "mMaj13",
+    ];
+  if (s === "m6" || s === "m6/9")
+    return ["Melodic minor", "minor sixth", "m6/9", ["m6add11", "m6/9add11"]];
+  if (s === "6" || s === "6/9") return ["Ionian", "major sixth", "6/9"];
+  if (s === "7sus4" || s === "13sus4")
+    return ["Mixolydian", "suspended dominant", ["9sus4", "13sus4"], "13sus4"];
   if (/^m(?!aj)/.test(s)) {
     if (c.name === "Phrygian pedal")
-      return ["Phrygian", "modal tonic", "m7", "m7b9", "m7b9"];
+      return ["Phrygian", "modal tonic", "m11", [], "m7b9"];
     if (c.name === "Dorian vamp" || (c.name === "Dorian IV" && degree === 0))
-      return ["Dorian", "modal tonic", "m9", "m11", "m13"];
+      return [
+        "Dorian",
+        "modal tonic",
+        ["m9", "m11", "m13"],
+        ["m11", "m13"],
+        "m13",
+      ];
     if (c.name === "Relative minor cadence" && degree === 2)
-      return ["Aeolian", "minor iv", "m9", "m11", "m11b13"];
+      return [
+        "Aeolian",
+        "minor iv",
+        ["m9", "m11"],
+        ["m7b13", "m9b13"],
+        "m11b13",
+      ];
     if (c.name === "Parallel minor" && degree === 0)
-      return ["Aeolian", "minor center", "m9", "m11", "m11b13"];
+      return [
+        "Aeolian",
+        "minor center",
+        ["m9", "m11"],
+        ["m7b13", "m9b13"],
+        "m11b13",
+      ];
     if (!c.minor && degree === 9 && next?.symbol === "m7")
-      return ["Aeolian", "diatonic vi", "m9", "m11", "m11b13"];
+      return [
+        "Aeolian",
+        "diatonic vi",
+        ["m9", "m11"],
+        ["m7b13", "m9b13"],
+        "m11b13",
+      ];
     if (
       (motion === 7 && /^(7|9|13)/.test(next.symbol)) ||
       (motion === 1 && /^7/.test(next.symbol))
     )
-      return ["Dorian", "local ii", "m9", "m11", "m13"];
+      return [
+        "Dorian",
+        "local ii",
+        ["m9", "m11", "m13"],
+        ["m11", "m13"],
+        "m13",
+      ];
     if (!c.minor && degree === 4 && c.name !== "Relative minor cadence")
-      return ["Phrygian", "diatonic iii", "m7", "m7", "m7"];
+      return ["Phrygian", "diatonic iii", "m11", [], "m7b9"];
     if (
       (c.minor && degree === 0) ||
       (degree === 9 && !c.minor) ||
       (minorTarget && motion === 7)
     )
-      return ["Aeolian", "minor center", "m9", "m11", "m11b13"];
+      return [
+        "Aeolian",
+        "minor center",
+        ["m9", "m11"],
+        ["m7b13", "m9b13"],
+        "m11b13",
+      ];
     if (degree === 5 && !c.minor)
-      return ["Dorian", "minor subdominant", "m9", "m11", "m13"];
-    return ["Dorian", "minor harmony", "m9", "m11", "m11"];
+      return [
+        "Dorian",
+        "minor subdominant",
+        ["m9", "m11", "m13"],
+        ["m11", "m13"],
+        "m13",
+      ];
+    return [
+      "Dorian",
+      "minor harmony",
+      ["m9", "m11", "m13"],
+      ["m11", "m13"],
+      "m13",
+    ];
   }
   if (
     s === "maj" &&
@@ -874,51 +944,99 @@ function progressionPalette(c, hs, i, home) {
     !next &&
     ["Pivot to dominant", "Monte"].includes(c.name)
   )
-    return ["Ionian", "local tonic", "maj9", "maj13", "maj13"];
+    return ["Ionian", "local tonic", ["maj9", "maj13"], "maj13"];
   if (c.name === "Dorian IV" && degree === 5)
-    return ["Mixolydian", "Dorian IV", "9", "13", "13"];
+    return ["Mixolydian", "Dorian IV", ["9", "13"], "13"];
   if (c.name === "Deceptive applied dominant" && degree === 4)
-    return ["Phrygian dominant", "V of vi", "7b9", "7b9b13", "7b9b13"];
+    return ["Phrygian dominant", "V of vi", ["7b9", "7b13"], "7b9b13"];
+  if (s === "7#9b13")
+    return ["Altered", "altered dominant", "7b13", "7#9b13", "7b9#9#11b13"];
   if (/^(7|9|13)/.test(s) || (s === "maj" && degree === 7 && motion === 7)) {
     if (motion === 1 || (motion === 10 && !minorTarget && jazz))
       return [
         "Lydian dominant",
         motion === 1 ? "substitute dominant" : "backdoor dominant",
-        "9",
-        "9#11",
+        ["9", "13", "7#11"],
+        ["9#11", "13#11"],
         "13#11",
       ];
     if (s.includes("b9") || (motion === 7 && minorTarget))
       return [
         "Phrygian dominant",
         "minor-key dominant",
-        "7b9",
-        "7b9b13",
+        ["7b9", "7b13"],
         "7b9b13",
       ];
 
-    return ["Mixolydian", "dominant", "9", "13", "13"];
+    return ["Mixolydian", "dominant", ["9", "13"], "13"];
   }
   if (!/^(maj|maj7|maj9)$/.test(s)) return;
   if (c.name === "Mixolydian vamp" && degree === 10)
-    return ["Lydian", "modal bVII", "maj9", "maj9#11", "maj13#11"];
-  if (c.name === "Borrowed bVII" && degree === 10)
-    return ["Mixolydian", "borrowed bVII", "9", "13", "13"];
+    return [
+      "Lydian",
+      "modal bVII",
+      ["maj9", "maj13", "maj7#11"],
+      ["maj9#11", "maj13#11"],
+      "maj13#11",
+    ];
+  if (s === "maj" && c.name === "Borrowed bVII" && degree === 10)
+    return ["Mixolydian", "borrowed bVII", ["9", "13"], "13"];
   if (c.name === "Borrowed bVI" && degree === 8)
-    return ["Lydian", "borrowed bVI", "maj9", "maj9#11", "maj13#11"];
+    return [
+      "Lydian",
+      "borrowed bVI",
+      ["maj9", "maj13", "maj7#11"],
+      ["maj9#11", "maj13#11"],
+      "maj13#11",
+    ];
   if (c.name === "Mixolydian vamp" && degree === 0)
-    return ["Mixolydian", "modal tonic", "9", "13", "13"];
+    return ["Mixolydian", "modal tonic", ["9", "13"], "13"];
   if (
     (c.name === "Lydian pedal" && degree === 0) ||
     (!c.minor && degree === 5) ||
     (c.minor && degree === 8)
   )
-    return ["Lydian", "raised fourth", "maj9", "maj9#11", "maj13#11"];
-  if ((c.minor && degree === 10) || (!c.minor && degree === 7))
-    return ["Mixolydian", "dominant region", "9", "13", "13"];
-  return ["Ionian", "major harmony", "maj9", "maj13", "maj13"];
+    return [
+      "Lydian",
+      "raised fourth",
+      ["maj9", "maj13", "maj7#11"],
+      ["maj9#11", "maj13#11"],
+      "maj13#11",
+    ];
+  if (s === "maj" && ((c.minor && degree === 10) || (!c.minor && degree === 7)))
+    return ["Mixolydian", "dominant region", ["9", "13"], "13"];
+  return ["Ionian", "major harmony", ["maj9", "maj13"], "maj13"];
 }
-function addProgressionColors(c, hs, home, tier) {
+// Separate a symbol's defining tensions from optional lower extensions.
+const isTension = (d) => /^[b#]?(9|11|13)$/.test(d);
+function tensionLimit(tier, setting) {
+  if (setting === "Unrestricted") return Infinity;
+  return [1, 2, 3].includes(+setting) ? +setting : [0, 1, 2, Infinity][tier];
+}
+function colorVoicing(symbol, scale, limit, tier) {
+  const q = qualities[symbol];
+  const optional = optionalDegrees(q);
+  const required = q.ds.filter((d) => isTension(d) && !optional.includes(d));
+  if (required.length > limit) return;
+  const extra = optional.filter(isTension);
+  const tensions = required.slice();
+  while (extra.length && tensions.length < limit) {
+    tensions.push(...extra.splice(Math.floor(Math.random() * extra.length), 1));
+  }
+  const degrees = q.ds.filter((d) => {
+    if (isTension(d)) return tensions.includes(d);
+    if (d === "5" && optional.includes(d))
+      return (
+        scales[scale].notes.includes(7) &&
+        (tier === 3 || (tier === 2 && Math.random() < 0.25))
+      );
+    return true;
+  });
+  if (!degrees.every((d) => scales[scale].notes.includes(mod(semitone(d)))))
+    return;
+  return degrees;
+}
+function addProgressionColors(c, hs, home, tier, setting) {
   if (
     /Static upper triad|Applied German sixth|Hexatonic cycle|Suspension chain|line cliché|lament bass|cadential six-four|passing six-four|pedal six-four|arpeggiated six-four|chromatic bass|Phrygian half|Neapolitan|sixth pivot/i.test(
       c.name,
@@ -932,32 +1050,95 @@ function addProgressionColors(c, hs, home, tier) {
     if (!row) return;
     let [scale, role, ...options] = row;
     const next = source[i + 1];
-    if (
-      tier === 3 &&
-      h.symbol === "7" &&
-      next &&
-      mod(h.root - next.root) === 7 &&
-      ["C4J", "C5J", "C7", "C8"].includes(c.id) &&
-      Math.random() < 0.6
-    ) {
-      scale = "Half-whole diminished";
-      role = "diminished dominant";
-      options = ["13b9#11"];
+    const limit = tensionLimit(tier, setting);
+    const jazz = ["C4J", "C5J", "C7", "C8"].includes(c.id);
+    // Change the scale together with the vocabulary, only in compatible roles.
+    if (tier >= 2 && jazz && Math.random() < (tier === 3 ? 0.65 : 0.45)) {
+      if (
+        h.symbol === "7" &&
+        next &&
+        mod(h.root - next.root) === 7 &&
+        role !== "Dorian IV"
+      ) {
+        if (tier === 3 && limit >= 3 && Math.random() < 0.2) {
+          scale = "Whole tone";
+          role = "whole-tone dominant";
+          options = [[], [], "9#11b13"];
+        } else if (Math.random() < 0.5) {
+          scale = "Half-whole diminished";
+          role = "diminished dominant";
+          options = [
+            [],
+            ["7b9", "7#9", "13b9", "13#9", "7b9#11", "7#9#11"],
+            ["13b9#11", "13#9#11", "13b9#9#11"],
+          ];
+        } else {
+          scale = "Altered";
+          role = "altered dominant";
+          options = [
+            [],
+            ["7b9", "7#9", "7b13", "7b9b13", "7#9b13", "7b9#11", "7#9#11"],
+            ["7b9#9", "7b9#9b13", "7b9#11b13", "7#9#11b13", "7b9#9#11b13"],
+          ];
+        }
+      } else if (role === "suspended dominant") {
+        scale = "Dorian b2";
+        options = [[], ["7susb9", "13susb9"]];
+      } else if (role === "major sixth") {
+        scale = "Lydian";
+        options = [[], ["6#11", "6/9#11"]];
+      } else if (h.symbol === "mMaj7" && limit >= 2) {
+        scale = "Lydian b3";
+        options = [[], ["mMaj9#11"], "mMaj13#11"];
+      } else if (
+        tier === 3 &&
+        role === "major harmony" &&
+        mod(h.root - home) === 0
+      ) {
+        if (limit >= 2 && Math.random() < 0.5) {
+          scale = "Lydian augmented";
+          options = [[], [], "maj9#5#11"];
+        } else {
+          scale = "Lydian #2";
+          options = [[], [], "maj7#9"];
+        }
+      } else if (
+        tier === 3 &&
+        role === "minor center" &&
+        mod(h.root - home) === 0
+      ) {
+        scale = "Dorian #4";
+        options = [[], [], "m7#11"];
+      }
     }
-    const fits = options.slice(0, tier).filter((symbol) => {
-      const ns = qualities[symbol]?.notes.map(mod);
-      return (
-        ns &&
-        symbol !== h.symbol &&
-        qualities[h.symbol].notes.every((n) => ns.includes(mod(n))) &&
-        ns.every((n) => scales[scale].notes.includes(n))
-      );
-    });
-    if (!fits.length) return;
-    const symbol = Math.random() < 0.75 ? fits.at(-1) : pick(fits);
+    const structure = qualities[h.symbol].ds.filter(
+      (d) => d !== "5" && !isTension(d),
+    );
+    const groups = options
+      .slice(0, tier)
+      .map((group) =>
+        [group].flat().flatMap((symbol) => {
+          const degrees = colorVoicing(symbol, scale, limit, tier);
+          return degrees && structure.every((d) => degrees.includes(d))
+            ? [{ symbol, degrees }]
+            : [];
+        }),
+      )
+      .filter((group) => group.length);
+    if (!groups.length) return;
+    const { symbol, degrees } = pick(
+      Math.random() < 0.7 ? groups.at(-1) : groups.flat(),
+    );
+    const voiced = chord(symbol, h.root);
+    voiced.ns = degrees.map((d) => h.root + semitone(d)).sort((a, b) => a - b);
     hs[i] = {
-      ...chord(symbol, h.root),
-      color: { scale, role, original: h.label },
+      ...voiced,
+      color: {
+        scale,
+        role,
+        original: h.label,
+        tensions: degrees.filter(isTension),
+      },
     };
   });
 }

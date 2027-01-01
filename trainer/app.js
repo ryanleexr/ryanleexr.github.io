@@ -2,10 +2,19 @@ const tiers = ["Core", "Extended", "Specialist"],
   tracks = ["Chords", "Scales", "Progressions", "Integrated"];
 const opts = (a) => a.map((x) => "<option>" + x + "</option>").join("");
 const select = (id, a) => '<select id="' + id + '">' + opts(a) + "</select>";
+function displayAliases(name) {
+  const seen = new Set([scaleKey(name)]);
+  return (scaleAliases[name] || []).map(scaleDisplayName).filter((alias) => {
+    const key = scaleKey(alias);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
 function scaleLabel(name, full = false) {
-  const aliases = scaleAliases[name] || [];
+  const aliases = displayAliases(name);
   return pretty(
-    name +
+    scaleDisplayName(name) +
       (aliases.length
         ? " (" + (full ? aliases.join(", ") : aliases[0]) + ")"
         : ""),
@@ -21,8 +30,13 @@ function scaleOptions(id, items) {
   }
 }
 function scaleKey(name) {
-  return name
-    .toLowerCase()
+  return scaleDisplayName(
+    name
+      .trim()
+      .toLowerCase()
+      .replace(/natural\s+(?=\d)/g, "♮")
+      .replace(/^(locrian|phrygian)\s*([26])$/, "$1♮$2"),
+  )
     .replaceAll("♭", "b")
     .replaceAll("♯", "#")
     .replaceAll("♮", "")
@@ -42,9 +56,15 @@ function scaleAnswer(input, root, names) {
     ),
   );
 }
+function rootlessDrill(c) {
+  return ["rootless", "guides"].includes(c.style);
+}
+function defaultConcept(c) {
+  return c.tier < 2 && !rootlessDrill(c);
+}
 const defaults = ["A4J", "B4J", "C4J", "D4"];
 const sets = defaults.map(
-  (id) => new Set(catalog.filter((c) => c.id === id && c.tier < 2)),
+  (id) => new Set(catalog.filter((c) => c.id === id && defaultConcept(c))),
 );
 // Visiting a tab is passive. Only an applied selection or a shared link
 // pins that track's exact concepts for this page session.
@@ -62,7 +82,7 @@ function applySelection(selection) {
     const level =
       prefix + (prefix === "D" ? number : Math.min(8, Number(number)));
     const target = catalog.some((c) => c.id === level) ? level : level + branch;
-    const matches = catalog.filter((c) => c.id === target && c.tier < 2);
+    const matches = catalog.filter((c) => c.id === target && defaultConcept(c));
     if (matches.length) sets[i] = new Set(matches);
   }
 }
@@ -110,6 +130,12 @@ setting("extensions", "Progression extensions", [
   "Extended",
   "Specialist",
 ]);
+setting(
+  "tensions",
+  "Maximum simultaneous tensions (progressions)",
+  ["Automatic", "1", "2", "3", "Unrestricted"],
+  true,
+);
 setting("reference", "Roman I for isolated chords", names, true);
 setting("analysis", "Progression answer", [
   "Chords + center",
@@ -142,7 +168,7 @@ $("extensions")
   .closest("label")
   .insertAdjacentHTML(
     "afterend",
-    "<small>Off removes 9ths, 11ths and 13ths, including alterations. As written keeps the original chords. Core, Extended and Specialist add progressively richer tensions.</small>",
+    "<small>Off removes 9ths, 11ths and 13ths, including alterations. As written keeps the original chords. Core allows one tension, including 9, 11 or 13. Extended allows two and adds common alterations. Specialist has no cap. Override the limit in Advanced settings.</small>",
   );
 setting(
   "transcribe",
@@ -197,8 +223,10 @@ function refresh() {
     );
     const levelToggle = el.dataset.index == null && el.dataset.tier == null;
     const defaults = levelToggle
-      ? matching.filter((c) => c.tier < 2)
-      : matching;
+      ? matching.filter(defaultConcept)
+      : el.dataset.index == null
+        ? matching.filter((c) => !rootlessDrill(c))
+        : matching;
     el.checked = defaults.length > 0 && defaults.every((c) => draft.has(c));
     el.indeterminate = !el.checked && matching.some((c) => draft.has(c));
     el.onchange = () => {
@@ -239,6 +267,9 @@ $("practice").onclick = () => {
         " · " +
         cs[0].title +
         "</summary>" +
+        (id === "A6"
+          ? "<small>Select rootless and guide-tone drills individually to include them.</small>"
+          : "") +
         tiers
           .map((t, i) => {
             const group = cs.filter((c) => c.tier === i);
@@ -263,7 +294,9 @@ $("practice").onclick = () => {
                               ? c.symbol + " · shell (no 5)"
                               : c.symbol
                                 ? chordNotation(c.name)
-                                : c.name,
+                                : c.id.startsWith("B")
+                                  ? scaleDisplayName(c.name)
+                                  : c.name,
                         ) +
                         "</label>",
                     )
@@ -330,6 +363,7 @@ function start(retry = false) {
       chordMode: $("chordMode").value,
       voicing: $("voicing").selectedIndex,
       extensions: $("extensions").value,
+      tensions: $("tensions").value,
       key: $("key").selectedIndex
         ? $("key").selectedIndex - 1
         : pick(names.map((_, i) => i)),
@@ -559,7 +593,9 @@ function start(retry = false) {
     const update = () => {
       const q = $("quality").selectedIndex ? $("quality").value : "";
       $("entry").value =
-        rootChoice + (active.h && !/\+6|N6/.test(q) ? "" : " ") + q;
+        rootChoice +
+        (active.h && !/\+6|N6/.test(q) ? "" : " ") +
+        (active.h ? q : scaleDisplayName(q));
     };
     f.querySelectorAll(".chips button").forEach(
       (b, i) =>
@@ -798,7 +834,7 @@ function finish(reveal) {
         : "<p>" + families[a.c.tags[0][2]] + "</p>");
     if (a.hs.some((h) => h.color)) {
       info +=
-        '<h3>Added extensions</h3><button id="originalHarmony">▶ Without added extensions</button>' +
+        '<h3>Progression voicings</h3><button id="originalHarmony">▶ As written</button>' +
         a.hs
           .map((h, i) =>
             h.color
@@ -814,7 +850,9 @@ function finish(reveal) {
                 scaleLabel(h.color.scale) +
                 " (" +
                 h.color.role +
-                ")</p>"
+                ") · Tensions " +
+                pretty(h.color.tensions.join(", ")) +
+                "</p>"
               : "",
           )
           .join("");
@@ -1020,7 +1058,7 @@ function finish(reveal) {
       "Possible omitted root",
       "Possible omitted root and fifth",
     ].entries()) {
-      const labels = a.alts
+      const labels = alternativesList
         .filter((x) => x.rank === rank)
         .map((x) => pretty(chordNotation(x.label)));
       if (labels.length)
@@ -1048,10 +1086,11 @@ function finish(reveal) {
     ok = roots.some((r) =>
       scaleAnswer($("entry").value, r, [a.name, ...a.same]),
     );
-    const aliases = scaleAliases[a.name] || [];
-    const otherNames = unique([...aliases.slice(1), ...a.same]).filter(
-      (n) => n !== aliases[0],
-    );
+    const aliases = displayAliases(a.name);
+    const otherNames = unique([
+      ...aliases.slice(1),
+      ...a.same.map(scaleDisplayName),
+    ]).filter((n) => n !== aliases[0]);
     info =
       "<p>" +
       scaleExplanation(a.name, a.root, a.tip) +
@@ -1217,7 +1256,8 @@ function practiceLink() {
   if (tierNames !== "core,extended") p.set("tiers", tierNames);
   const eligible = available.filter((c) => selectedTiers.includes(c.tier));
   const missing = eligible.filter((c) => !selected.has(c));
-  const include = missing.length > selected.size;
+  const include =
+    missing.length > selected.size || [...selected].some(rootlessDrill);
   for (const c of include ? selected : missing)
     p.append(include ? "include" : "exclude", c.id + ":" + c.name);
   for (const [id, value] of Object.entries(saved))
@@ -1254,7 +1294,7 @@ function loadPracticeLink() {
         levels.includes(c.id) &&
         (selectedTiers.includes("all") ||
           selectedTiers.includes(tiers[c.tier].toLowerCase())) &&
-        (!include.size || include.has(key)) &&
+        (include.size ? include.has(key) : !rootlessDrill(c)) &&
         !exclude.has(key)
       );
     });

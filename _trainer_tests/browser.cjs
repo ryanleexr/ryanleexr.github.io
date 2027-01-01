@@ -12,6 +12,12 @@ const { chromium } = require("playwright");
     );
     await p.evaluate(() => {
       const initial = sets[0];
+      const a6 = catalog.filter((c) => c.id === "A6" && defaultConcept(c));
+      if (
+        !a6.length ||
+        a6.some((c) => ["rootless", "guides"].includes(c.style))
+      )
+        throw Error("A6 default roots");
       for (const [i, id, allowed] of [
         [0, "A1", ["maj", "dim"]],
         [1, "B2", ["Ionian", "Dorian"]],
@@ -97,6 +103,25 @@ const { chromium } = require("playwright");
         )
       )
         throw Error("scale dropdown");
+      for (const [key, label] of [
+        ["Mixolydian b2", "Mixolydian ♭9"],
+        ["Mixolydian b6", "Mixolydian ♭13"],
+        ["Dorian #4", "Dorian ♯11"],
+        ["Locrian ♮2", "Locrian ♮9"],
+        ["Lydian #2", "Lydian ♯9"],
+      ]) {
+        if (
+          !scaleLabel(key).startsWith(label) ||
+          !scaleAnswer("C " + label, 0, [key]) ||
+          !scaleAnswer("C " + key, 0, [key])
+        )
+          throw Error(scaleLabel(key));
+      }
+      if (
+        !scaleAnswer("C Mixob2b6", 0, ["Phrygian dominant"]) ||
+        scaleAnswer("C Mixob9", 0, ["Phrygian dominant"])
+      )
+        throw Error("Mixo alterations");
       for (const [key, aliases] of Object.entries(scaleAliases)) {
         for (const text of [key, ...aliases, scaleLabel(key)]) {
           if (
@@ -241,6 +266,8 @@ const { chromium } = require("playwright");
     await p.click("#settings");
     await p.selectOption("#voicing", "As written");
     await p.selectOption("#extensions", "Specialist");
+    await p.click("#options details summary");
+    await p.selectOption("#tensions", "1");
     await p.click("#save");
     const link = await p.evaluate(() => practiceLink());
     await p.goto(link);
@@ -248,6 +275,8 @@ const { chromium } = require("playwright");
       if (
         saved.voicing !== "As written" ||
         saved.extensions !== "Specialist" ||
+        saved.tensions !== "1" ||
+        active.hs.some((h) => h.color?.tensions.length > 1) ||
         active.c.name !== "Backdoor"
       )
         throw Error("progression link");

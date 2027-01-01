@@ -136,6 +136,12 @@ quality("m9add13", "1 b3 5 b7 9 13");
 quality("ø7add11", "1 b3 b5 b7 11");
 quality("dim7add9", "1 b3 b5 bb7 9");
 quality("dim7add11", "1 b3 b5 bb7 11");
+quality("dim7add9add11", "1 b3 b5 bb7 9 11");
+quality("6/9#11", "1 3 5 6 9 #11");
+quality("m6/9add11", "1 b3 5 6 9 11");
+quality("m9b13", "1 b3 5 b7 9 b13");
+quality("mMaj13#11", "1 b3 5 7 9 #11 13");
+quality("13b9#9#11", "1 3 5 b7 b9 #9 #11 13");
 
 quality("7add4", "1 3 4 5 b7");
 quality("maj9#5#11", "1 3 #5 7 9 #11");
@@ -413,6 +419,13 @@ const mergedEntries = new Map([
 
 // Aliases share a tonic and a pitch collection. Keep catalog keys stable for
 // saved practice links, and use the first alias as the short menu label.
+// Keep catalog keys stable for shared practice links and scale lookups.
+function scaleDisplayName(name) {
+  return name.replace(
+    /([b#♭♯♮])([246])(?!\d)/g,
+    (_, sign, degree) => sign + (Number(degree) + 7),
+  );
+}
 const scaleAliases = {
   Major: ["Ionian"],
   Ionian: ["Major"],
